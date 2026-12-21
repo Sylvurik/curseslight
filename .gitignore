@@ -1,0 +1,4 @@
+build/
+mcsm
+tests/build/
+*.o
