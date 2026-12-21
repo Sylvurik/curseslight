@@ -69,6 +69,86 @@ int install_forge(Server *s, const InstallUI *ui, char *err, size_t errlen)
 	return 0;
 }
 
+int install_neoforge(Server *s, const InstallUI *ui, char *err, size_t errlen)
+{
+	if (make_dir(s, err, errlen) < 0)
+		return -1;
+	char inst[PATH_MAX], log[PATH_MAX], label[128];
+	snprintf(inst, sizeof(inst), "%s/neoforge-installer.jar", s->dir);
+	snprintf(log, sizeof(log), "%s/neoforge-installer.log", s->dir);
+	snprintf(label, sizeof(label), "NeoForge %s installer", s->loader_version);
+	if (neoforge_download_installer(s->loader_version, inst, ui ? ui->progress : NULL, label, err, errlen) < 0)
+		return -1;
+	const char *argv[] = {s->java, "-jar", "neoforge-installer.jar", "--install-server", ".", NULL};
+	install_run_fn run = ui && ui->run ? ui->run : install_run_plain;
+	int rc = run(_(M_NEOFORGE_INSTALLING), argv, s->dir, log);
+	if (rc != 0) {
+		snprintf(err, errlen, _(M_ERR_FORGE_INSTALL), rc, log);
+		return -1;
+	}
+	char maven[256];
+	snprintf(maven, sizeof(maven), "net/neoforged/neoforge/%s", s->loader_version);
+	if (installer_detect_launch(s->dir, maven, s->launch, sizeof(s->launch)) < 0) {
+		snprintf(err, errlen, _(M_ERR_FORGE_LAUNCH), s->dir);
+		return -1;
+	}
+	unlink(inst);
+	char jl[PATH_MAX];
+	snprintf(jl, sizeof(jl), "%s.log", inst); /* journal créé par l'installeur à côté du jar */
+	unlink(jl);
+	sstrcpy(s->type, sizeof(s->type), "neoforge");
+	return 0;
+}
+
+int install_fabric(Server *s, const InstallUI *ui, char *err, size_t errlen)
+{
+	if (make_dir(s, err, errlen) < 0)
+		return -1;
+	char inst[64] = "";
+	char loader[48];
+	if (fabric_latest(loader, sizeof(loader), inst, sizeof(inst), err, errlen) < 0)
+		return -1;
+	if (!s->loader_version[0])
+		sstrcpy(s->loader_version, sizeof(s->loader_version), loader);
+	char dest[PATH_MAX], label[128];
+	snprintf(dest, sizeof(dest), "%s/fabric-server-launch.jar", s->dir);
+	snprintf(label, sizeof(label), "Fabric %s (Minecraft %s)", s->loader_version, s->mc_version);
+	if (fabric_download_server(s->mc_version, s->loader_version, inst, dest, ui ? ui->progress : NULL, label, err,
+				   errlen) < 0)
+		return -1;
+	/* Le lanceur télécharge server.jar et les bibliothèques au premier démarrage. */
+	sstrcpy(s->type, sizeof(s->type), "fabric");
+	sstrcpy(s->launch, sizeof(s->launch), "jar:fabric-server-launch.jar");
+	return 0;
+}
+
+int install_loader(Server *s, const InstallUI *ui, char *err, size_t errlen)
+{
+	if (!strcmp(s->type, "forge"))
+		return install_forge(s, ui, err, errlen);
+	if (!strcmp(s->type, "neoforge"))
+		return install_neoforge(s, ui, err, errlen);
+	if (!strcmp(s->type, "fabric"))
+		return install_fabric(s, ui, err, errlen);
+	/* vanilla : chercher le jar de cette version chez Mojang */
+	McVersion *v;
+	int n, rc = -1;
+	if (mojang_versions(&v, &n, err, errlen) < 0)
+		return -1;
+	for (int i = 0; i < n; i++)
+		if (!strcmp(v[i].id, s->mc_version)) {
+			char url[512], sha1[64];
+			int java;
+			if (mojang_server_info(&v[i], url, sizeof(url), sha1, sizeof(sha1), &java, err, errlen) == 0)
+				rc = install_vanilla(s, url, sha1, ui, err, errlen);
+			free(v);
+			return rc;
+		}
+	free(v);
+	snprintf(err, errlen, "Minecraft %s ?", s->mc_version);
+	return -1;
+}
+
 int install_custom(Server *s, const char *src_jar, char *err, size_t errlen)
 {
 	if (!file_exists(src_jar)) {

@@ -5,8 +5,14 @@ Gestionnaire de serveurs Minecraft en ligne de commande, avec une interface
 une Freebox) sur laquelle tournent **plusieurs serveurs en même temps**.
 
 - Création guidée d'un serveur : **Vanilla** (téléchargé chez Mojang),
-  **Forge** (installeur officiel) ou **jar personnel** (Spigot, Paper,
-  Fabric…), acceptation de l'EULA, choix de la mémoire, du port et de Java.
+  **Forge**, **NeoForge**, **Fabric** (installeurs officiels), **import d'un
+  modpack** (`.mrpack` Modrinth ou « server pack » `.zip`) ou **jar
+  personnel** (Spigot, Paper…), acceptation de l'EULA, choix de la mémoire, du
+  port et de Java.
+- **Mods** (serveurs Forge, NeoForge, Fabric) : recherche et installation
+  depuis **Modrinth** avec les dépendances, mises à jour, activation et
+  désactivation, ajout d'un `.jar`, refus des mods « client uniquement », et
+  **export d'un modpack** pour que les joueurs aient les mêmes mods.
 - Plusieurs serveurs sur la même machine : ports attribués automatiquement
   (25565, 25566…), un dossier par serveur.
 - Les serveurs tournent en arrière-plan (**services systemd utilisateur**) :
@@ -38,11 +44,11 @@ une Freebox) sur laquelle tournent **plusieurs serveurs en même temps**.
 Dépendances (Debian / Ubuntu / Raspberry Pi OS) :
 
 ```bash
-sudo apt install build-essential pkg-config libncurses-dev libcurl4-openssl-dev
+sudo apt install build-essential pkg-config libncurses-dev libcurl4-openssl-dev zlib1g-dev
 ```
 
-Pour Fedora : `sudo dnf install gcc make ncurses-devel libcurl-devel`.
-Pour Arch : `sudo pacman -S base-devel ncurses curl`.
+Pour Fedora : `sudo dnf install gcc make ncurses-devel libcurl-devel zlib-devel`.
+Pour Arch : `sudo pacman -S base-devel ncurses curl zlib`.
 
 Compilation et installation :
 
@@ -77,9 +83,10 @@ Lancez simplement `mcsm`.
 | Écran | Touches |
 |---|---|
 | Tableau de bord | `Entrée` détail · `n` nouveau serveur · `s` démarrer · `x` arrêter · `r` redémarrer · `c` console · `p` joueurs · `b` sauvegardes · `f` pare-feu · `j` Java · `l` langue · `?` aide · `q` quitter |
-| Détail d'un serveur | `c` console · `s`/`x`/`r` · `p` joueurs · `b` sauvegardes · `e` server.properties · `o` paramètres · `D` supprimer |
+| Détail d'un serveur | `c` console · `s`/`x`/`r` · `p` joueurs · `m` mods · `b` sauvegardes · `e` server.properties · `o` paramètres · `D` supprimer |
 | Console | `Entrée` envoyer · `↑↓` historique · `PgPréc`/`PgSuiv` défiler · `F2` joueurs · `F5`/`F6`/`F7` démarrer/arrêter/redémarrer · `Échap` retour |
 | Joueurs | `1`–`4` ou `←→` onglets · `k` expulser · `b` bannir · `o` op · `w` whitelist · `a` ajouter · `d` retirer · `t` activer la whitelist |
+| Mods | `/` chercher sur Modrinth · `+` ajouter un `.jar` (fichier ou URL) · `espace` activer/désactiver · `d` retirer · `u` mises à jour · `e` exporter pour les joueurs |
 | Sauvegardes | `n` nouvelle · `r` restaurer · `d` supprimer |
 
 Quitter mcsm **n'arrête pas** les serveurs.
@@ -95,14 +102,60 @@ mcsm cmd <nom> <commande...>       ex. : mcsm cmd survie say Redémarrage dans 5
 mcsm backup  <nom> [libellé]
 mcsm backups <nom>
 mcsm restore <nom> <fichier>       serveur arrêté
-mcsm create  <nom> --vanilla <version|latest> | --forge <mc[-forge]> | --jar <fichier>
+mcsm create  <nom> --vanilla <version|latest> | --forge <mc[-forge]> | --neoforge <mc|version>
+             | --fabric <mc[:loader]> | --modpack <fichier.mrpack|.zip> | --jar <fichier>
              [--memory Mo] [--port N] [--java chemin] [--autostart] [--no-autorestart] --accept-eula
+mcsm mods <nom> [list | search <texte> | add <mod|url|fichier> | remove <mod>
+                 | enable <mod> | disable <mod> | update [--yes] | export]
 mcsm firewall [apply|disable|allow|deny]   pare-feu (voir plus bas)
 mcsm info                          infos machine (CPU, RAM, IP...)
 mcsm java                          Java détectés
 ```
 
 Options globales : `--lang fr|en`, `--version`.
+
+## Mods et modpacks
+
+![Mods](docs/mods.png)
+
+Pour les serveurs **Forge**, **NeoForge** et **Fabric**, la touche `m` du
+détail d'un serveur ouvre l'écran Mods. En ligne de commande, c'est
+`mcsm mods <serveur>`.
+
+- **Recherche sur [Modrinth](https://modrinth.com)** : les résultats sont
+  filtrés sur le loader et la version de Minecraft du serveur, et seuls les
+  mods utilisables côté serveur sont proposés. mcsm installe la bonne version
+  et ses dépendances obligatoires (par exemple Fabric API), et vérifie
+  l'empreinte de chaque fichier.
+- **Mods « client uniquement »** (shaders, minimaps…) : ils sont refusés, car
+  ils peuvent empêcher le serveur de démarrer.
+- **Mises à jour** (`u`) : mcsm liste les nouvelles versions compatibles, puis
+  les installe à ta demande.
+- **Activer / désactiver** (`espace`) : le fichier est renommé en
+  `.jar.disabled`, sans être supprimé.
+- **Ajout manuel** (`+`) : un `.jar` local ou une URL, pour un mod absent de
+  Modrinth.
+- **Serveur arrêté obligatoire** : toute modification de mods demande que le
+  serveur soit arrêté, puisque les mods ne sont chargés qu'au démarrage.
+- **Export pour les joueurs** (`e`) : crée un modpack `.mrpack` dans
+  `~/.mcsm/exports/`. Dans **Prism Launcher** (« Ajouter une instance »,
+  puis « Importer ») ou dans l'**application Modrinth**, il installe
+  Minecraft, le loader et les mêmes mods que le serveur. Les mods utiles
+  seulement au serveur en sont exclus, et ceux absents de Modrinth sont
+  inclus dans le fichier.
+
+**Importer un modpack** (assistant « Nouveau serveur », ou
+`mcsm create <nom> --modpack <fichier>`) :
+
+- **`.mrpack`** (Modrinth) : mcsm installe le bon loader, télécharge les
+  fichiers utiles au serveur et applique la configuration du pack.
+- **« Server pack » `.zip`** (CurseForge, etc.) : mcsm extrait le pack et
+  détecte le loader (installeur fourni, bibliothèques déjà installées ou
+  `variables.txt`). S'il n'y arrive pas, il le demande.
+
+Pour identifier les mods déjà présents, mcsm envoie leur empreinte à Modrinth.
+Le résultat est mis en cache dans `.mcsm-mods.json`, dans le dossier du
+serveur.
 
 ## Où sont les fichiers
 
@@ -113,6 +166,7 @@ Options globales : `--lang fr|en`, `--version`.
 │   ├── mcsm.conf            réglages mcsm du serveur (mémoire, Java, port, RCON...)
 │   └── mcsm-start.sh        script de lancement, régénéré à chaque démarrage
 ├── backups/<nom>/           archives <nom>-AAAAMMJJ-HHMMSS.tar.gz
+├── exports/                 modpacks exportés pour les joueurs (.mrpack)
 ├── java/                    Java téléchargés par mcsm
 └── cache/                   listes de versions, historique des consoles
 ~/.config/systemd/user/mcsm-<nom>.service          service du serveur
@@ -198,7 +252,10 @@ automatique fonctionne. Le réseau de la machine n'est pas touché.
 | `src/service.c` | systemd (unités, timers) et mode direct |
 | `src/rcon.c` | client RCON |
 | `src/server.c`, `src/install.c` | configuration et installation des serveurs |
-| `src/sources.c` | versions Mojang et Forge |
+| `src/sources.c` | versions et installeurs Mojang, Forge, NeoForge, Fabric |
+| `src/modrinth.c`, `src/mods.c` | API Modrinth, gestion des mods d'un serveur |
+| `src/modpack.c` | import (.mrpack, server packs) et export de modpacks |
+| `src/zip.c`, `src/hash.c` | archives zip (zlib), SHA-1 et SHA-512 |
 | `src/java.c` | détection et téléchargement de Java |
 | `src/backup.c`, `src/players.c`, `src/sysinfo.c` | sauvegardes, joueurs, infos machine |
 | `src/i18n_strings.h` | tous les textes FR / EN |

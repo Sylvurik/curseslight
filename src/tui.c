@@ -19,6 +19,8 @@
 #include "firewall.h"
 #include "i18n.h"
 #include "install.h"
+#include "modpack.h"
+#include "mods.h"
 #include "java.h"
 #include "players.h"
 #include "rcon.h"
@@ -174,6 +176,10 @@ static const char *type_label(const Server *s)
 		return "Vanilla";
 	if (!strcmp(s->type, "forge"))
 		return "Forge";
+	if (!strcmp(s->type, "neoforge"))
+		return "NeoForge";
+	if (!strcmp(s->type, "fabric"))
+		return "Fabric";
 	return _(M_TYPE_CUSTOM_SHORT);
 }
 
@@ -654,6 +660,19 @@ static void screen_console(const char *name)
 		if (!rcon_is_open(&sv->rcon) || rcon_command(&sv->rcon, c, &resp) != RCON_OK) {
 			log_add(&lb, LK_ERR, sv->rcon_err == RCON_EAUTH ? _(M_RCON_AUTH) : _(M_RCON_UNAVAILABLE));
 		} else {
+			/* Par RCON, le serveur colle les lignes de « help » sans retour à la
+			 * ligne : on recoupe avant chaque commande. */
+			if (str_starts(c, "help") && !strchr(resp, '\n')) {
+				char *nr = xmalloc(strlen(resp) * 2 + 1), *w = nr;
+				for (const char *p = resp; *p; p++) {
+					if (*p == '/' && p > resp && p[-1] != ' ' && p[-1] != '/' && p[1] >= 'a' && p[1] <= 'z')
+						*w++ = '\n';
+					*w++ = *p;
+				}
+				*w = '\0';
+				free(resp);
+				resp = nr;
+			}
 			log_add_multi(&lb, LK_RESP, resp);
 		}
 		free(resp);
@@ -1433,19 +1452,305 @@ static int delete_server(const char *name)
 }
 
 /* ================================================================== */
+/* Mods                                                               */
+/* ================================================================== */
+
+static int mods_locked(SV *sv)
+{
+	if (svc_is_active(sv->st.state) || sv->st.state == SVC_STOPPING) {
+		ui_message(_(M_MODS_TITLE), _(M_MODS_MUST_STOP));
+		return 1;
+	}
+	return 0;
+}
+
+/* Recherche sur Modrinth puis installation (avec dépendances). */
+static void mods_search_install(SV *sv, const ModInfo *inst, int ninst)
+{
+	char q[128] = "", err[1024] = "";
+	if (!ui_input(_(M_MODS_SEARCH), _(M_ASK_MOD_SEARCH), q, sizeof(q)))
+		return;
+	trim(q);
+	ui_wait(_(M_MODS_SEARCH), _(M_MODS_SEARCHING));
+	MrProject *p;
+	int n;
+	if (mr_search(q, server_loader(&sv->cfg), sv->cfg.mc_version, &p, &n, err, sizeof(err)) < 0) {
+		ui_message(_(M_ERROR), err);
+		return;
+	}
+	if (!n) {
+		ui_message(_(M_MODS_SEARCH), _(M_MODS_NO_RESULT));
+		free(p);
+		return;
+	}
+	char **items = xcalloc((size_t)n, sizeof(char *));
+	for (int i = 0; i < n; i++) {
+		int installed = 0;
+		for (int k = 0; k < ninst; k++)
+			if (!strcmp(inst[k].project_id, p[i].id))
+				installed = 1;
+		char d[64];
+		if (p[i].downloads >= 1000000)
+			snprintf(d, sizeof(d), "%.1fM", (double)p[i].downloads / 1e6);
+		else if (p[i].downloads >= 1000)
+			snprintf(d, sizeof(d), "%.0fk", (double)p[i].downloads / 1e3);
+		else
+			snprintf(d, sizeof(d), "%lld", p[i].downloads);
+		items[i] = xasprintf("%s %6s  %s%s", upad(p[i].title, 32), d, installed ? _(M_MODS_INSTALLED_MARK) : "",
+				     p[i].description);
+	}
+	char title[256];
+	snprintf(title, sizeof(title), _(M_MODS_RESULTS), q, server_loader(&sv->cfg), sv->cfg.mc_version);
+	int r = ui_menu(title, (const char *const *)items, n, 0, 0);
+	for (int i = 0; i < n; i++)
+		free(items[i]);
+	free(items);
+	if (r < 0) {
+		free(p);
+		return;
+	}
+	char pid[16];
+	sstrcpy(pid, sizeof(pid), p[r].id);
+	free(p);
+	ui_wait(_(M_MODS_SEARCH), _(M_MODS_RESOLVING));
+	ModPlan *plan;
+	int np;
+	if (mods_plan(&sv->cfg, pid, inst, ninst, &plan, &np, err, sizeof(err)) < 0) {
+		ui_message(_(M_ERROR), err);
+		return;
+	}
+	char msg[4096];
+	snprintf(msg, sizeof(msg), "%s\n\n", _(M_MODS_PLAN));
+	for (int i = 0; i < np; i++) {
+		size_t l = strlen(msg);
+		snprintf(msg + l, sizeof(msg) - l, "  %s %s %s\n", plan[i].p.title, plan[i].v.version_number,
+			 plan[i].is_dep ? _(M_MODS_DEP) : "");
+	}
+	size_t l = strlen(msg);
+	snprintf(msg + l, sizeof(msg) - l, "\n%s", _(M_MODS_CONFIRM_INSTALL));
+	if (ui_confirm(_(M_MODS_SEARCH), msg)) {
+		if (mods_install(&sv->cfg, plan, np, ui_dl_progress, err, sizeof(err)) < 0)
+			ui_message(_(M_ERROR), err);
+		else
+			ui_flash(A_OK, _(M_MODS_INSTALLED), np);
+	}
+	free(plan);
+}
+
+static void mods_do_updates(SV *sv, const ModInfo *m, int n)
+{
+	char err[1024] = "";
+	ui_wait(_(M_MODS_TITLE), _(M_MODS_CHECKING));
+	MrVersion *up;
+	int cnt;
+	if (mods_updates(&sv->cfg, m, n, &up, &cnt, err, sizeof(err)) < 0) {
+		ui_message(_(M_ERROR), err);
+		free(up);
+		return;
+	}
+	if (!cnt) {
+		ui_message(_(M_MODS_TITLE), _(M_MODS_NO_UPDATE));
+		free(up);
+		return;
+	}
+	char msg[4096];
+	snprintf(msg, sizeof(msg), _(M_MODS_UPDATES), cnt);
+	strcat(msg, "\n\n");
+	for (int i = 0; i < n; i++)
+		if (up[i].id[0]) {
+			size_t l = strlen(msg);
+			snprintf(msg + l, sizeof(msg) - l, "  %s : %s -> %s\n", mod_name(&m[i]), mod_version(&m[i]),
+				 up[i].version_number);
+		}
+	size_t l = strlen(msg);
+	snprintf(msg + l, sizeof(msg) - l, "\n%s", _(M_MODS_CONFIRM_INSTALL));
+	if (ui_confirm(_(M_MODS_TITLE), msg)) {
+		int done = 0;
+		for (int i = 0; i < n; i++)
+			if (up[i].id[0]) {
+				if (mods_update_one(&sv->cfg, &m[i], &up[i], ui_dl_progress, err, sizeof(err)) < 0) {
+					ui_message(_(M_ERROR), err);
+					break;
+				}
+				done++;
+			}
+		ui_flash(A_OK, _(M_MODS_UPDATED), done);
+	}
+	free(up);
+}
+
+static void screen_mods(const char *name)
+{
+	SV *sv0 = sv_find(name);
+	if (!sv0)
+		return;
+	if (!server_loader(&sv0->cfg)) {
+		ui_message(_(M_MODS_TITLE), _(M_MOD_NO_LOADER));
+		return;
+	}
+	ModInfo *m = NULL;
+	int n = 0, sel = 0, reload = 1;
+	char err[1024] = "";
+	for (;;) {
+		if (g_quit)
+			break;
+		SV *sv = sv_find(name);
+		if (!sv)
+			break;
+		sv_poll(0);
+		if (reload) {
+			free(m);
+			ui_wait(_(M_MODS_TITLE), _(M_MODS_SCANNING));
+			mods_scan(&sv->cfg, 1, &m, &n, err, sizeof(err));
+			if (err[0])
+				ui_flash(A_WARN, "%s", err);
+			reload = 0;
+		}
+		if (sel >= n)
+			sel = n ? n - 1 : 0;
+		if (ui_too_small(70, 14)) {
+			wint_t c;
+			if (ui_getkey(200, &c) == OK && c == UI_KEY_ESC)
+				break;
+			continue;
+		}
+		erase();
+		char title[256];
+		snprintf(title, sizeof(title), "%s : %s", _(M_MODS_TITLE), name);
+		ui_box(0, 0, LINES - 2, COLS, title, A_TITLE);
+		int active = 0;
+		for (int i = 0; i < n; i++)
+			active += m[i].enabled;
+		ui_textf(1, 2, COLS - 4, A_DIMC, _(M_MODS_HEADER), type_label(&sv->cfg), sv->cfg.loader_version,
+			 sv->cfg.mc_version, n, active);
+		int y = 2;
+		if (svc_is_active(sv->st.state) || sv->st.state == SVC_STOPPING)
+			ui_text(y++, 2, COLS - 4, A_WARN, _(M_MODS_RUNNING), 0);
+		int list_top = y + 1;
+		ui_textf(y, 2, COLS - 4, A_TITLE, "     %s %s %s", upad(_(M_MODS_COL), 38), upad("VERSION", 26),
+			 "SOURCE");
+		int h = LINES - 5 - list_top;
+		int top = sel >= h ? sel - h + 1 : 0;
+		for (int i = 0; i < h && top + i < n; i++) {
+			ModInfo *mi = &m[top + i];
+			char line[512];
+			snprintf(line, sizeof(line), " %s %s %s %s %s", mi->enabled ? "[x]" : "[ ]", upad(mod_name(mi), 38),
+				 upad(mod_version(mi), 26),
+				 upad(mi->project_id[0] ? _(M_MODS_SOURCE_MR) : _(M_MODS_SOURCE_MANUAL), 9),
+				 mod_client_only(mi) ? _(M_MODS_CLIENT_WARN) : "");
+			int a = top + i == sel ? A_SEL : !mi->enabled ? A_DIMC : mod_client_only(mi) ? A_WARN : 0;
+			ui_text(list_top + i, 2, COLS - 4, a, line, 1);
+		}
+		if (n == 0)
+			ui_text(list_top, 4, COLS - 8, A_DIMC, _(M_MODS_EMPTY_HINT), 0);
+		else
+			ui_textf(LINES - 4, 2, COLS - 4, A_DIMC, "%s", m[sel].file);
+		ui_draw_flash();
+		ui_hints(_(M_HINT_MODS));
+		refresh();
+
+		wint_t ch;
+		int rc = ui_getkey(1000, &ch);
+		if (rc == ERR)
+			continue;
+		if (rc == KEY_CODE_YES) {
+			if (ch == KEY_UP && sel > 0)
+				sel--;
+			else if (ch == KEY_DOWN && sel + 1 < n)
+				sel++;
+			else if (ch == KEY_PPAGE)
+				sel = sel > h ? sel - h : 0;
+			else if (ch == KEY_NPAGE)
+				sel = sel + h < n ? sel + h : (n ? n - 1 : 0);
+			else if (ch == KEY_RESIZE)
+				clear();
+			continue;
+		}
+		if (ch == UI_KEY_ESC || ch == 'q')
+			break;
+		err[0] = '\0';
+		switch (ch) {
+		case '/':
+		case 's':
+			if (!mods_locked(sv)) {
+				mods_search_install(sv, m, n);
+				reload = 1;
+			}
+			break;
+		case '+':
+			if (!mods_locked(sv)) {
+				char src[PATH_MAX] = "";
+				if (ui_input(_(M_MODS_TITLE), _(M_ASK_MOD_FILE), src, sizeof(src)) && *src) {
+					trim(src);
+					if (mods_add(&sv->cfg, src, ui_dl_progress, err, sizeof(err)) < 0)
+						ui_message(_(M_ERROR), err);
+					else
+						ui_flash(A_OK, _(M_MODS_INSTALLED), 1);
+					reload = 1;
+				}
+			}
+			break;
+		case ' ':
+			if (n && !mods_locked(sv)) {
+				if (mods_toggle(&sv->cfg, &m[sel], err, sizeof(err)) < 0)
+					ui_message(_(M_ERROR), err);
+				reload = 1;
+			}
+			break;
+		case 'd':
+			if (n && !mods_locked(sv)) {
+				char q[512];
+				snprintf(q, sizeof(q), _(M_MODS_CONFIRM_REMOVE), mod_name(&m[sel]), m[sel].file);
+				if (ui_confirm(_(M_MODS_TITLE), q)) {
+					if (mods_remove(&sv->cfg, &m[sel], err, sizeof(err)) < 0)
+						ui_message(_(M_ERROR), err);
+					reload = 1;
+				}
+			}
+			break;
+		case 'u':
+			if (!mods_locked(sv)) {
+				mods_do_updates(sv, m, n);
+				reload = 1;
+			}
+			break;
+		case 'e': {
+			char out[PATH_MAX], msg[PATH_MAX + 512];
+			int nref, nemb;
+			ui_wait(_(M_MODS_TITLE), _(M_MODS_EXPORTING));
+			if (modpack_export(&sv->cfg, out, sizeof(out), &nref, &nemb, err, sizeof(err)) < 0) {
+				ui_message(_(M_ERROR), err);
+			} else {
+				snprintf(msg, sizeof(msg), _(M_MODS_EXPORTED), out, nref, nemb);
+				size_t l = strlen(msg);
+				snprintf(msg + l, sizeof(msg) - l, "\n\n%s", _(M_MODS_EXPORT_HELP));
+				ui_message(_(M_MODS_EXPORT), msg);
+			}
+			break;
+		}
+		case 'r':
+			reload = 1;
+			break;
+		}
+	}
+	free(m);
+}
+
+/* ================================================================== */
 /* Détail d'un serveur                                                */
 /* ================================================================== */
 
 static void screen_server(const char *name)
 {
-	enum { A_CONSOLE, A_START, A_STOP, A_RESTART, A_PLAYERS, A_BACKUPS, A_PROPS, A_SETTINGS, A_DELETE };
+	enum { A_CONSOLE, A_START, A_STOP, A_RESTART, A_PLAYERS, A_MODS, A_BACKUPS, A_PROPS, A_SETTINGS, A_DELETE };
 	const struct {
 		int act;
 		const char *key;
 		MsgId label;
 	} menu[] = {
 		{A_CONSOLE, "c", M_MENU_CONSOLE},   {A_START, "s", M_MENU_START},     {A_STOP, "x", M_MENU_STOP},
-		{A_RESTART, "r", M_MENU_RESTART},   {A_PLAYERS, "p", M_MENU_PLAYERS}, {A_BACKUPS, "b", M_MENU_BACKUPS},
+		{A_RESTART, "r", M_MENU_RESTART},   {A_PLAYERS, "p", M_MENU_PLAYERS}, {A_MODS, "m", M_MENU_MODS},
+		{A_BACKUPS, "b", M_MENU_BACKUPS},
 		{A_PROPS, "e", M_MENU_PROPS},       {A_SETTINGS, "o", M_MENU_SETTINGS}, {A_DELETE, "D", M_MENU_DELETE},
 	};
 	const int nm = (int)ARRAY_LEN(menu);
@@ -1563,6 +1868,7 @@ static void screen_server(const char *name)
 		case A_STOP: act_stop(sv); break;
 		case A_RESTART: act_restart(sv); break;
 		case A_PLAYERS: screen_players(name); break;
+		case A_MODS: screen_mods(name); break;
 		case A_BACKUPS: screen_backups(name); size = dir_size(sv->cfg.dir); break;
 		case A_PROPS: screen_properties(name); break;
 		case A_SETTINGS: screen_settings(name); break;
@@ -1703,6 +2009,144 @@ static int pick_custom(Server *s, char *jar, size_t jl, int *java_req)
 	return 1;
 }
 
+static int pick_neoforge(Server *s, int *java_req)
+{
+	char err[1024] = "";
+	ui_wait("NeoForge", _(M_LOADING_VERSIONS));
+	NeoVersion *v;
+	int n;
+	if (neoforge_versions(&v, &n, err, sizeof(err)) < 0) {
+		ui_message(_(M_ERROR), err);
+		return 0;
+	}
+	char **items = xcalloc((size_t)n + 1, sizeof(char *));
+	for (int i = 0; i < n; i++)
+		items[i] = xasprintf("Minecraft %s NeoForge %s %s", upad(v[i].mc, 9), upad(v[i].version, 16),
+				     v[i].beta ? _(M_BETA) : "");
+	items[n] = xstrdup(_(M_NEOFORGE_OTHER));
+	int r = ui_menu(_(M_ASK_VERSION), (const char *const *)items, n + 1, 0, 1);
+	for (int i = 0; i <= n; i++)
+		free(items[i]);
+	free(items);
+	int ok = 0;
+	if (r >= 0 && r < n) {
+		sstrcpy(s->mc_version, sizeof(s->mc_version), v[r].mc);
+		sstrcpy(s->loader_version, sizeof(s->loader_version), v[r].version);
+		ok = 1;
+	} else if (r == n) {
+		char buf[64] = "";
+		if (ui_input("NeoForge", _(M_ASK_NEOFORGE_VERSION), buf, sizeof(buf))) {
+			trim(buf);
+			ok = neoforge_mc_of(buf, s->mc_version, sizeof(s->mc_version)) == 0;
+			if (ok)
+				sstrcpy(s->loader_version, sizeof(s->loader_version), buf);
+			else
+				ui_message(_(M_ERROR), _(M_ERR_NEOFORGE_FORMAT));
+		}
+	}
+	free(v);
+	if (ok) {
+		sstrcpy(s->type, sizeof(s->type), "neoforge");
+		ui_wait("NeoForge", _(M_LOADING_VERSIONS));
+		*java_req = mojang_java_for(s->mc_version);
+	}
+	return ok;
+}
+
+static int pick_fabric(Server *s, int *java_req)
+{
+	char err[1024] = "";
+	ui_wait("Fabric", _(M_LOADING_VERSIONS));
+	char(*v)[32];
+	int n;
+	if (fabric_game_versions(&v, &n, err, sizeof(err)) < 0) {
+		ui_message(_(M_ERROR), err);
+		return 0;
+	}
+	char **items = xcalloc((size_t)(n ? n : 1), sizeof(char *));
+	for (int i = 0; i < n; i++)
+		items[i] = xasprintf("Minecraft %s", v[i]);
+	int r = ui_menu(_(M_ASK_VERSION), (const char *const *)items, n, 0, 1);
+	for (int i = 0; i < n; i++)
+		free(items[i]);
+	free(items);
+	if (r >= 0) {
+		sstrcpy(s->mc_version, sizeof(s->mc_version), v[r]);
+		sstrcpy(s->type, sizeof(s->type), "fabric");
+		s->loader_version[0] = '\0'; /* dernière version stable */
+		ui_wait("Fabric", _(M_LOADING_VERSIONS));
+		*java_req = mojang_java_for(s->mc_version);
+	}
+	free(v);
+	return r >= 0;
+}
+
+static int pick_modpack(Server *s, char *file, size_t flen, PackInfo *pi, int *java_req)
+{
+	char err[1024] = "";
+	for (;;) {
+		if (!ui_input(_(M_TYPE_MODPACK), _(M_ASK_PACK_PATH), file, flen) || !*file)
+			return 0;
+		trim(file);
+		if (file[0] == '~') {
+			char tmp[PATH_MAX];
+			snprintf(tmp, sizeof(tmp), "%s%s", getenv("HOME") ? getenv("HOME") : "", file + 1);
+			sstrcpy(file, flen, tmp);
+		}
+		if (!file_exists(file)) {
+			ui_message(_(M_ERROR), _(M_ERR_PACK_FILE));
+			continue;
+		}
+		ui_wait(_(M_TYPE_MODPACK), _(M_PACK_READING));
+		if (modpack_inspect(file, pi, err, sizeof(err)) < 0) {
+			ui_message(_(M_ERROR), err);
+			continue;
+		}
+		break;
+	}
+	/* Loader non détecté (server pack sans indication) : on le demande. */
+	if (!pi->type[0]) {
+		const char *types[] = {"Forge", "NeoForge", "Fabric"};
+		const char *keys[] = {"forge", "neoforge", "fabric"};
+		int t = ui_menu(_(M_ASK_PACK_LOADER), types, 3, 0, 0);
+		if (t < 0)
+			return 0;
+		sstrcpy(pi->type, sizeof(pi->type), keys[t]);
+	}
+	if (!pi->mc[0] && (!ui_input(_(M_TYPE_MODPACK), _(M_ASK_MC_VERSION), pi->mc, sizeof(pi->mc)) || !*pi->mc))
+		return 0;
+	trim(pi->mc);
+	if (!pi->loader[0] && strcmp(pi->type, "fabric")) {
+		if (!strcmp(pi->type, "neoforge")) {
+			NeoVersion *nv;
+			int n;
+			if (neoforge_versions(&nv, &n, err, sizeof(err)) == 0) {
+				for (int i = 0; i < n; i++)
+					if (!strcmp(nv[i].mc, pi->mc))
+						sstrcpy(pi->loader, sizeof(pi->loader), nv[i].version);
+				free(nv);
+			}
+		}
+		if (!ui_input(_(M_TYPE_MODPACK), _(M_ASK_LOADER_VERSION), pi->loader, sizeof(pi->loader)) ||
+		    !*pi->loader)
+			return 0;
+		trim(pi->loader);
+	}
+	char msg[1024], files[64] = "";
+	if (pi->kind == PACK_MRPACK)
+		snprintf(files, sizeof(files), _(M_PACK_FILES), pi->nserver, pi->nfiles);
+	snprintf(msg, sizeof(msg), _(M_PACK_CONFIRM), pi->name, pi->type, pi->loader[0] ? pi->loader : "-", pi->mc,
+		 files);
+	if (!ui_confirm(_(M_TYPE_MODPACK), msg))
+		return 0;
+	sstrcpy(s->type, sizeof(s->type), pi->type);
+	sstrcpy(s->mc_version, sizeof(s->mc_version), pi->mc);
+	sstrcpy(s->loader_version, sizeof(s->loader_version), pi->loader);
+	ui_wait(_(M_TYPE_MODPACK), _(M_LOADING_VERSIONS));
+	*java_req = mojang_java_for(s->mc_version);
+	return 1;
+}
+
 static void wizard_create(void)
 {
 	char name[64] = "", msg[1024], err[1024] = "";
@@ -1721,25 +2165,39 @@ static void wizard_create(void)
 	}
 	Server s;
 	server_defaults(&s, name);
-	const char *types[] = {"Vanilla (Mojang)", "Forge", _(M_TYPE_CUSTOM)};
-	int t = ui_menu(_(M_ASK_TYPE), types, 3, 0, 0);
+	enum { T_VANILLA, T_FORGE, T_NEOFORGE, T_FABRIC, T_MODPACK, T_CUSTOM };
+	const char *types[] = {"Vanilla (Mojang)", "Forge", "NeoForge", "Fabric", _(M_TYPE_MODPACK), _(M_TYPE_CUSTOM)};
+	int t = ui_menu(_(M_ASK_TYPE), types, 6, 0, 0);
 	if (t < 0)
 		return;
-	char jar_url[512] = "", sha1[64] = "", custom_jar[PATH_MAX] = "";
-	int java_req = 21;
-	int ok = t == 0 ? pick_vanilla(&s, jar_url, sizeof(jar_url), sha1, sizeof(sha1), &java_req)
-	       : t == 1 ? pick_forge(&s, &java_req)
-			: pick_custom(&s, custom_jar, sizeof(custom_jar), &java_req);
+	char jar_url[512] = "", sha1[64] = "", custom_jar[PATH_MAX] = "", pack_file[PATH_MAX] = "";
+	PackInfo pack;
+	int java_req = 21, ok = 0;
+	switch (t) {
+	case T_VANILLA: ok = pick_vanilla(&s, jar_url, sizeof(jar_url), sha1, sizeof(sha1), &java_req); break;
+	case T_FORGE: ok = pick_forge(&s, &java_req); break;
+	case T_NEOFORGE: ok = pick_neoforge(&s, &java_req); break;
+	case T_FABRIC: ok = pick_fabric(&s, &java_req); break;
+	case T_MODPACK: ok = pick_modpack(&s, pack_file, sizeof(pack_file), &pack, &java_req); break;
+	default: ok = pick_custom(&s, custom_jar, sizeof(custom_jar), &java_req); break;
+	}
 	if (!ok)
 		return;
 
-	/* Mémoire : un quart de la RAM, entre 1 et 4 Go par défaut. */
+	/* Mémoire par défaut : un quart de la RAM, entre 1 et 4 Go (vanilla),
+	 * plus pour les serveurs moddés et les modpacks. */
 	long long total_mb = g_si.mem_total_kb / 1024;
 	int def = (int)(total_mb / 4 / 512 * 512);
+	int lo = t == T_MODPACK ? 6144 : (t == T_VANILLA || t == T_CUSTOM) ? 1024 : 4096;
+	int hi = t == T_MODPACK ? 8192 : (t == T_VANILLA || t == T_CUSTOM) ? 4096 : 6144;
+	if (def < lo)
+		def = lo;
+	if (def > hi)
+		def = hi;
+	if (def > total_mb * 3 / 4)
+		def = (int)(total_mb * 3 / 4 / 512 * 512);
 	if (def < 1024)
 		def = 1024;
-	if (def > 4096)
-		def = 4096;
 	char prompt[512];
 	char tb[32];
 	fmt_bytes(g_si.mem_avail_kb * 1024, tb, sizeof(tb));
@@ -1770,13 +2228,15 @@ static void wizard_create(void)
 	/* ---- Installation ---- */
 	InstallUI iui = {ui_dl_progress, ui_run_logged};
 	int rc;
-	if (t == 0) {
+	if (t == T_VANILLA) {
 		rc = install_vanilla(&s, jar_url, sha1, &iui, err, sizeof(err));
-	} else if (t == 1) {
-		rc = install_forge(&s, &iui, err, sizeof(err));
-	} else {
+	} else if (t == T_MODPACK) {
+		rc = modpack_install(&s, pack_file, &pack, &iui, err, sizeof(err));
+	} else if (t == T_CUSTOM) {
 		ui_wait(_(M_NEW_SERVER), _(M_COPYING));
 		rc = install_custom(&s, custom_jar, err, sizeof(err));
+	} else {
+		rc = install_loader(&s, &iui, err, sizeof(err));
 	}
 	if (rc < 0) {
 		snprintf(msg, sizeof(msg), _(M_ERR_INSTALL), err);

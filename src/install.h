@@ -21,6 +21,13 @@ typedef struct {
 int install_vanilla(Server *s, const char *jar_url, const char *sha1, const InstallUI *ui, char *err, size_t errlen);
 int install_forge(Server *s, const InstallUI *ui, char *err, size_t errlen);
 int install_custom(Server *s, const char *src_jar, char *err, size_t errlen);
+/* s->mc_version et s->loader_version doivent être remplis. */
+int install_neoforge(Server *s, const InstallUI *ui, char *err, size_t errlen);
+int install_fabric(Server *s, const InstallUI *ui, char *err, size_t errlen);
+/* Installe le loader indiqué par s->type (vanilla, forge, neoforge, fabric)
+ * pour s->mc_version / s->loader_version. Pour vanilla, va chercher le jar
+ * chez Mojang. */
+int install_loader(Server *s, const InstallUI *ui, char *err, size_t errlen);
 /* Termine la création : eula.txt, mcsm.conf, server.properties, script de
  * lancement, unités systemd. À n'appeler qu'après accord sur l'EULA. */
 int install_finish(Server *s, char *err, size_t errlen);

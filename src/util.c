@@ -19,6 +19,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <wchar.h>
 
 void *xmalloc(size_t n)
 {
@@ -132,6 +133,56 @@ size_t utf8_bytes_for(const char *s, size_t nchars)
 	return i;
 }
 
+/* Largeur du caractère en tête de s, et nombre d'octets qu'il occupe. */
+static int char_width(const char *s, size_t *bytes)
+{
+	mbstate_t st;
+	memset(&st, 0, sizeof(st));
+	wchar_t wc;
+	size_t r = mbrtowc(&wc, s, MB_CUR_MAX, &st);
+	if (r == (size_t)-1 || r == (size_t)-2 || r == 0) {
+		/* locale non UTF-8 ou octet invalide : avancer d'un caractère UTF-8 */
+		size_t n = 1;
+		while (s[n] && ((unsigned char)s[n] & 0xC0) == 0x80)
+			n++;
+		*bytes = n;
+		return 1;
+	}
+	*bytes = r;
+	int w = wcwidth(wc);
+	return w < 0 ? 1 : w;
+}
+
+size_t utf8_width(const char *s)
+{
+	size_t w = 0, b;
+	while (*s) {
+		w += (size_t)char_width(s, &b);
+		s += b;
+	}
+	return w;
+}
+
+size_t utf8_bytes_for_width(const char *s, size_t cols)
+{
+	size_t used = 0, b, i = 0;
+	while (s[i]) {
+		int w = char_width(s + i, &b);
+		if (used + (size_t)w > cols)
+			break;
+		used += (size_t)w;
+		i += b;
+	}
+	return i;
+}
+
+void sanitize_line(char *s)
+{
+	for (; *s; s++)
+		if ((unsigned char)*s < 32 || *s == 127)
+			*s = ' ';
+}
+
 const char *upad(const char *s, int width)
 {
 	static char bufs[8][512];
@@ -139,7 +190,7 @@ const char *upad(const char *s, int width)
 	char *b = bufs[k++ % 8];
 	sstrcpy(b, sizeof(bufs[0]), s);
 	size_t n = strlen(b);
-	for (int w = (int)utf8_len(b); w < width && n < sizeof(bufs[0]) - 1; w++)
+	for (int w = (int)utf8_width(b); w < width && n < sizeof(bufs[0]) - 1; w++)
 		b[n++] = ' ';
 	b[n] = '\0';
 	return b;

@@ -118,11 +118,15 @@ void ui_text(int y, int x, int w, int attr, const char *s, int pad)
 		return;
 	if (x + w > COLS)
 		w = COLS - x;
-	size_t nb = utf8_bytes_for(s, (size_t)w);
+	size_t nb = utf8_bytes_for_width(s, (size_t)w);
 	attron(attr);
 	mvaddnstr(y, x, s, (int)nb);
 	if (pad) {
-		int used = (int)utf8_len(s);
+		char tmp[2048];
+		size_t l = nb < sizeof(tmp) - 1 ? nb : sizeof(tmp) - 1;
+		memcpy(tmp, s, l);
+		tmp[l] = '\0';
+		int used = (int)utf8_width(tmp);
 		if (used > w)
 			used = w;
 		for (int i = used; i < w; i++)

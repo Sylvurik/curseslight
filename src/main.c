@@ -20,6 +20,8 @@
 #include "firewall.h"
 #include "i18n.h"
 #include "install.h"
+#include "modpack.h"
+#include "mods.h"
 #include "java.h"
 #include "players.h"
 #include "rcon.h"
@@ -81,9 +83,11 @@ static int cmd_list(void)
 			rcon_close(&r);
 		}
 		printf("%-16s %s %-10s %-6d %s %s\n", v[i].name,
-		       upad(!strcmp(v[i].type, "vanilla") ? "Vanilla"
-			    : !strcmp(v[i].type, "forge") ? "Forge"
-							  : _(M_TYPE_CUSTOM_SHORT),
+		       upad(!strcmp(v[i].type, "vanilla")	 ? "Vanilla"
+			    : !strcmp(v[i].type, "forge")	 ? "Forge"
+			    : !strcmp(v[i].type, "neoforge") ? "NeoForge"
+			    : !strcmp(v[i].type, "fabric")	 ? "Fabric"
+							 : _(M_TYPE_CUSTOM_SHORT),
 			    8),
 		       v[i].mc_version, v[i].port, upad(state_name(st.state), 12), players);
 	}
@@ -270,12 +274,16 @@ static int cmd_create(int argc, char **argv)
 {
 	const char *name = argv[0];
 	const char *vanilla = NULL, *forge = NULL, *jar = NULL, *java = NULL;
-	int memory = 2048, port = 0, autorestart = 1, autostart = 0, eula = 0;
+	const char *neoforge = NULL, *fabric = NULL, *modpack = NULL;
+	int memory = 0, port = 0, autorestart = 1, autostart = 0, eula = 0;
 	for (int i = 1; i < argc; i++) {
 		const char *o = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
 		if (!strcmp(o, "--vanilla") && v) { vanilla = v; i++; }
 		else if (!strcmp(o, "--forge") && v) { forge = v; i++; }
 		else if (!strcmp(o, "--jar") && v) { jar = v; i++; }
+		else if (!strcmp(o, "--neoforge") && v) { neoforge = v; i++; }
+		else if (!strcmp(o, "--fabric") && v) { fabric = v; i++; }
+		else if (!strcmp(o, "--modpack") && v) { modpack = v; i++; }
 		else if (!strcmp(o, "--java") && v) { java = v; i++; }
 		else if (!strcmp(o, "--memory") && v) { memory = atoi(v); i++; }
 		else if (!strcmp(o, "--port") && v) { port = atoi(v); i++; }
@@ -294,16 +302,19 @@ static int cmd_create(int argc, char **argv)
 		fprintf(stderr, "mcsm: %s\n", _(M_ERR_NAME_EXISTS));
 		return 1;
 	}
-	if (!!vanilla + !!forge + !!jar != 1 || memory < 512) {
+	if (!!vanilla + !!forge + !!jar + !!neoforge + !!fabric + !!modpack != 1 || (memory && memory < 512)) {
 		usage();
 		return 2;
 	}
+	if (!memory)
+		memory = modpack ? 6144 : (neoforge || fabric || forge) ? 4096 : 2048;
 	if (!eula) {
 		fprintf(stderr, "%s\n", _(M_EULA_CLI));
 		return 2;
 	}
 	char err[1024] = "", jar_url[512] = "", sha1[64] = "";
 	int req = 21;
+	PackInfo pack;
 	if (vanilla) {
 		McVersion *v;
 		int n;
@@ -327,6 +338,56 @@ static int cmd_create(int argc, char **argv)
 			fprintf(stderr, "mcsm: %s\n", err);
 			return 1;
 		}
+	} else if (neoforge) {
+		/* "1.21.1" (dernière NeoForge) ou "21.1.77" (version précise) */
+		NeoVersion *nv;
+		int n;
+		if (neoforge_versions(&nv, &n, err, sizeof(err)) < 0) {
+			fprintf(stderr, "mcsm: %s\n", err);
+			return 1;
+		}
+		for (int i = 0; i < n && !s.loader_version[0]; i++)
+			if (!strcmp(nv[i].mc, neoforge)) {
+				sstrcpy(s.mc_version, sizeof(s.mc_version), nv[i].mc);
+				sstrcpy(s.loader_version, sizeof(s.loader_version), nv[i].version);
+			}
+		free(nv);
+		if (!s.loader_version[0]) {
+			if (neoforge_mc_of(neoforge, s.mc_version, sizeof(s.mc_version)) < 0) {
+				fprintf(stderr, "mcsm: NeoForge %s ?\n", neoforge);
+				return 1;
+			}
+			sstrcpy(s.loader_version, sizeof(s.loader_version), neoforge);
+		}
+		sstrcpy(s.type, sizeof(s.type), "neoforge");
+		req = mojang_java_for(s.mc_version);
+	} else if (fabric) {
+		/* "1.21.4" ou "1.21.4:0.16.10" (version du loader) */
+		char buf[96];
+		sstrcpy(buf, sizeof(buf), fabric);
+		char *colon = strchr(buf, ':');
+		if (colon) {
+			*colon = '\0';
+			sstrcpy(s.loader_version, sizeof(s.loader_version), colon + 1);
+		}
+		sstrcpy(s.mc_version, sizeof(s.mc_version), buf);
+		sstrcpy(s.type, sizeof(s.type), "fabric");
+		req = mojang_java_for(s.mc_version);
+	} else if (modpack) {
+		if (modpack_inspect(modpack, &pack, err, sizeof(err)) < 0) {
+			fprintf(stderr, "mcsm: %s\n", err);
+			return 1;
+		}
+		if (!pack.type[0] || !pack.mc[0]) {
+			fprintf(stderr, "mcsm: %s\n", _(M_PACK_UNKNOWN_LOADER));
+			return 1;
+		}
+		printf(_(M_PACK_INFO), pack.name, pack.type, pack.loader, pack.mc);
+		printf("\n");
+		sstrcpy(s.type, sizeof(s.type), pack.type);
+		sstrcpy(s.mc_version, sizeof(s.mc_version), pack.mc);
+		sstrcpy(s.loader_version, sizeof(s.loader_version), pack.loader);
+		req = mojang_java_for(s.mc_version);
 	} else if (forge) {
 		char buf[96];
 		sstrcpy(buf, sizeof(buf), forge);
@@ -352,14 +413,17 @@ static int cmd_create(int argc, char **argv)
 			}
 		}
 		sstrcpy(s.mc_version, sizeof(s.mc_version), buf);
-		req = java_required_for_mc(buf);
+		sstrcpy(s.type, sizeof(s.type), "forge");
+		req = mojang_java_for(buf);
 	}
 	if (java) {
 		sstrcpy(s.java, sizeof(s.java), java);
 	} else {
 		const JavaInstall *j = java_best_for(req);
 		if (!j) {
-			fprintf(stderr, "mcsm: Java %d ? (--java)\n", req);
+			fprintf(stderr, "mcsm: ");
+			fprintf(stderr, _(M_ERR_NO_JAVA), req, req, req);
+			fprintf(stderr, "\n");
 			return 1;
 		}
 		sstrcpy(s.java, sizeof(s.java), j->path);
@@ -375,9 +439,10 @@ static int cmd_create(int argc, char **argv)
 	s.autorestart = autorestart;
 	s.autostart = autostart;
 	InstallUI iui = {cli_progress, NULL};
-	int rc = vanilla ? install_vanilla(&s, jar_url, sha1, &iui, err, sizeof(err))
-	       : forge	 ? install_forge(&s, &iui, err, sizeof(err))
-			 : install_custom(&s, jar, err, sizeof(err));
+	int rc = vanilla   ? install_vanilla(&s, jar_url, sha1, &iui, err, sizeof(err))
+	       : modpack   ? modpack_install(&s, modpack, &pack, &iui, err, sizeof(err))
+	       : neoforge || fabric || forge ? install_loader(&s, &iui, err, sizeof(err))
+				    : install_custom(&s, jar, err, sizeof(err));
 	if (rc < 0 || install_finish(&s, err, sizeof(err)) < 0) {
 		fprintf(stderr, "mcsm: %s\n", err);
 		rm_rf(s.dir); /* dossier créé par nous : on ne laisse rien de partiel */
@@ -504,6 +569,197 @@ static int cmd_firewall(int argc, char **argv)
 	return 2;
 }
 
+/* ---------------- Mods ---------------- */
+
+static int find_mod(const ModInfo *m, int n, const char *q)
+{
+	int found = -1, count = 0;
+	for (int i = 0; i < n; i++)
+		if (!strcmp(m[i].file, q) || !strcasecmp(mod_name(&m[i]), q))
+			return i;
+	for (int i = 0; i < n; i++)
+		if (strcasestr(m[i].file, q) || strcasestr(mod_name(&m[i]), q)) {
+			found = i;
+			count++;
+		}
+	if (count > 1) {
+		fprintf(stderr, "mcsm: ");
+		fprintf(stderr, _(M_MODS_AMBIGUOUS), q);
+		fprintf(stderr, "\n");
+		return -2;
+	}
+	if (found < 0) {
+		fprintf(stderr, "mcsm: ");
+		fprintf(stderr, _(M_MODS_NOT_FOUND), q);
+		fprintf(stderr, "\n");
+	}
+	return found;
+}
+
+static int ask_yes(void)
+{
+	char line[16];
+	if (!fgets(line, sizeof(line), stdin))
+		return 0;
+	return line[0] == 'o' || line[0] == 'O' || line[0] == 'y' || line[0] == 'Y';
+}
+
+static int cmd_mods(int argc, char **argv)
+{
+	if (argc < 1) {
+		usage();
+		return 2;
+	}
+	Server s;
+	if (load_or_die(argv[0], &s) < 0)
+		return 1;
+	const char *sub = argc > 1 ? argv[1] : "list";
+	const char *arg = argc > 2 ? argv[2] : NULL;
+	const char *loader = server_loader(&s);
+	char err[1024] = "";
+	if (!loader && strcmp(sub, "list")) {
+		fprintf(stderr, "mcsm: %s\n", _(M_MOD_NO_LOADER));
+		return 1;
+	}
+	int modify = !strcmp(sub, "add") || !strcmp(sub, "remove") || !strcmp(sub, "enable") ||
+		     !strcmp(sub, "disable") || !strcmp(sub, "update");
+	if (modify) {
+		SvcStatus st;
+		svc_status(&s, &st);
+		if (st.state != SVC_STOPPED && st.state != SVC_FAILED) {
+			fprintf(stderr, "mcsm: %s\n", _(M_MODS_MUST_STOP));
+			return 1;
+		}
+	}
+	if (!strcmp(sub, "search")) {
+		char q[512] = "";
+		for (int i = 2; i < argc; i++) {
+			size_t l = strlen(q);
+			snprintf(q + l, sizeof(q) - l, "%s%s", i > 2 ? " " : "", argv[i]);
+		}
+		MrProject *p;
+		int n;
+		if (mr_search(q, loader, s.mc_version, &p, &n, err, sizeof(err)) < 0) {
+			fprintf(stderr, "mcsm: %s\n", err);
+			return 1;
+		}
+		for (int i = 0; i < n; i++) {
+			char dl[32];
+			snprintf(dl, sizeof(dl), "%lld", p[i].downloads);
+			printf("%s %s %10s  %s\n", upad(p[i].slug, 28), upad(p[i].title, 36), dl, p[i].description);
+		}
+		if (!n)
+			printf("%s\n", _(M_MODS_NO_RESULT));
+		free(p);
+		return 0;
+	}
+	ModInfo *m;
+	int n;
+	mods_scan(&s, 1, &m, &n, err, sizeof(err));
+	int rc = 0;
+	if (!strcmp(sub, "list")) {
+		for (int i = 0; i < n; i++)
+			printf("%s %s %-9s %s%s\n", upad(mod_name(&m[i]), 36), upad(mod_version(&m[i]), 24),
+			       m[i].url[0] || m[i].project_id[0] ? _(M_MODS_SOURCE_MR) : _(M_MODS_SOURCE_MANUAL),
+			       m[i].enabled ? "" : _(M_MODS_DISABLED), mod_client_only(&m[i]) ? _(M_MODS_CLIENT_WARN) : "");
+		if (!n)
+			printf("%s\n", _(M_MODS_NONE));
+	} else if (!strcmp(sub, "add") && arg) {
+		int is_file = strchr(arg, '/') || str_ends(arg, ".jar") || str_starts(arg, "http");
+		if (is_file) {
+			if (mods_add(&s, arg, cli_progress, err, sizeof(err)) < 0)
+				rc = 1;
+			else {
+				printf(_(M_MODS_INSTALLED), 1);
+				printf("\n");
+			}
+		} else {
+			ModPlan *plan;
+			int np;
+			if (mods_plan(&s, arg, m, n, &plan, &np, err, sizeof(err)) < 0) {
+				rc = 1;
+			} else {
+				printf("%s\n", _(M_MODS_PLAN));
+				for (int i = 0; i < np; i++) {
+					int already = 0;
+					for (int k = 0; k < n; k++)
+						if (!strcmp(m[k].project_id, plan[i].v.project_id))
+							already = 1;
+					printf("  %s %s %s\n", upad(plan[i].p.title, 36), plan[i].v.version_number,
+					       plan[i].is_dep ? _(M_MODS_DEP) : already ? _(M_MODS_ALREADY) : "");
+				}
+				if (mods_install(&s, plan, np, cli_progress, err, sizeof(err)) < 0)
+					rc = 1;
+				else {
+					printf(_(M_MODS_INSTALLED), np);
+					printf("\n");
+				}
+				free(plan);
+			}
+		}
+	} else if ((!strcmp(sub, "remove") || !strcmp(sub, "enable") || !strcmp(sub, "disable")) && arg) {
+		int i = find_mod(m, n, arg);
+		if (i < 0)
+			rc = 1;
+		else if (!strcmp(sub, "remove"))
+			rc = mods_remove(&s, &m[i], err, sizeof(err)) < 0;
+		else if ((!strcmp(sub, "enable")) != m[i].enabled)
+			rc = mods_toggle(&s, &m[i], err, sizeof(err)) < 0;
+		if (!rc)
+			printf("%s : %s\n", mod_name(&m[i]), sub);
+	} else if (!strcmp(sub, "update")) {
+		MrVersion *up;
+		int cnt;
+		if (mods_updates(&s, m, n, &up, &cnt, err, sizeof(err)) < 0) {
+			rc = 1;
+		} else if (cnt == 0) {
+			printf("%s\n", _(M_MODS_NO_UPDATE));
+		} else {
+			printf(_(M_MODS_UPDATES), cnt);
+			printf("\n");
+			for (int i = 0; i < n; i++)
+				if (up[i].id[0])
+					printf("  %s %s -> %s\n", upad(mod_name(&m[i]), 36), mod_version(&m[i]),
+					       up[i].version_number);
+			int go = arg && !strcmp(arg, "--yes");
+			if (!go) {
+				printf("%s", _(M_MODS_CONFIRM_UPDATE));
+				fflush(stdout);
+				go = ask_yes();
+			}
+			int done = 0;
+			for (int i = 0; go && i < n && rc == 0; i++)
+				if (up[i].id[0]) {
+					if (mods_update_one(&s, &m[i], &up[i], cli_progress, err, sizeof(err)) < 0)
+						rc = 1;
+					else
+						done++;
+				}
+			if (go) {
+				printf(_(M_MODS_UPDATED), done);
+				printf("\n");
+			}
+		}
+		free(up);
+	} else if (!strcmp(sub, "export")) {
+		char out[PATH_MAX];
+		int nref, nemb;
+		if (modpack_export(&s, out, sizeof(out), &nref, &nemb, err, sizeof(err)) < 0)
+			rc = 1;
+		else {
+			printf(_(M_MODS_EXPORTED), out, nref, nemb);
+			printf("\n");
+		}
+	} else {
+		usage();
+		rc = 2;
+	}
+	if (rc == 1 && err[0])
+		fprintf(stderr, "mcsm: %s\n", err);
+	free(m);
+	return rc;
+}
+
 static int cmd_info(void)
 {
 	SysInfo si = {0};
@@ -599,6 +855,8 @@ int main(int argc, char **argv)
 	}
 	if (!strcmp(cmd, "create"))
 		return cmd_create(argc - i - 1, argv + i + 1);
+	if (!strcmp(cmd, "mods"))
+		return cmd_mods(argc - i - 1, argv + i + 1);
 	if (!strcmp(cmd, "status"))
 		return cmd_status(a1);
 	if (!strcmp(cmd, "start"))

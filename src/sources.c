@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "../third_party/cJSON.h"
+#include "java.h"
+#include "hash.h"
 #include "config.h"
 #include "i18n.h"
 #include "util.h"
@@ -18,6 +20,9 @@
 #define MOJANG_MANIFEST "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 #define FORGE_PROMOS "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
 #define FORGE_MAVEN "https://maven.minecraftforge.net/net/minecraftforge/forge"
+#define NEOFORGE_VERSIONS "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge"
+#define NEOFORGE_MAVEN "https://maven.neoforged.net/releases/net/neoforged/neoforge"
+#define FABRIC_META "https://meta.fabricmc.net/v2/versions"
 
 /* Télécharge une URL JSON, avec repli sur une copie en cache. */
 static char *fetch_cached(const char *url, const char *cache_name, char *err, size_t errlen)
@@ -120,16 +125,10 @@ int verify_sha1(const char *path, const char *sha1)
 {
 	if (!sha1 || !*sha1)
 		return 0;
-	const char *argv[] = {"sha1sum", path, NULL};
-	char *out = NULL;
-	int rc = run_cmd(argv, NULL, &out, 0);
-	if (rc == -1 || rc == 127 || !out) {
-		free(out);
-		return 0; /* sha1sum indisponible : on ne vérifie pas */
-	}
-	int ok = rc == 0 && strncasecmp(out, sha1, strlen(sha1)) == 0;
-	free(out);
-	return ok ? 0 : -1;
+	char h[41];
+	if (sha1_file(path, h) < 0)
+		return -1;
+	return strcasecmp(h, sha1) == 0 ? 0 : -1;
 }
 
 /* ---------------- Forge ---------------- */
@@ -223,13 +222,13 @@ int forge_download_installer(const char *mc, const char *forge, const char *dest
 	return -1;
 }
 
-int forge_detect_launch(const char *dir, const char *mc, const char *forge, char *launch, size_t len)
+int installer_detect_launch(const char *dir, const char *maven_dir, char *launch, size_t len)
 {
 	char p[PATH_MAX];
-	/* Forge 1.17+ : arguments dans un fichier. */
-	snprintf(p, sizeof(p), "%s/libraries/net/minecraftforge/forge/%s-%s/unix_args.txt", dir, mc, forge);
+	/* Forge/NeoForge 1.17+ : arguments dans un fichier. */
+	snprintf(p, sizeof(p), "%s/libraries/%s/unix_args.txt", dir, maven_dir);
 	if (file_exists(p)) {
-		snprintf(launch, len, "args:libraries/net/minecraftforge/forge/%s-%s/unix_args.txt", mc, forge);
+		snprintf(launch, len, "args:libraries/%s/unix_args.txt", maven_dir);
 		return 0;
 	}
 	/* Sinon, on cherche dans run.sh une référence à unix_args.txt. */
@@ -255,7 +254,8 @@ int forge_detect_launch(const char *dir, const char *mc, const char *forge, char
 	struct dirent *e;
 	char best[256] = "";
 	while ((e = readdir(d))) {
-		if (str_starts(e->d_name, "forge-") && str_ends(e->d_name, ".jar") && !strstr(e->d_name, "installer")) {
+		if ((str_starts(e->d_name, "forge-") || str_starts(e->d_name, "neoforge-")) &&
+		    str_ends(e->d_name, ".jar") && !strstr(e->d_name, "installer")) {
 			/* préfère celui qui n'est pas "-universal" si les deux existent */
 			if (!best[0] || strstr(best, "universal"))
 				sstrcpy(best, sizeof(best), e->d_name);
@@ -266,4 +266,194 @@ int forge_detect_launch(const char *dir, const char *mc, const char *forge, char
 		return -1;
 	snprintf(launch, len, "jar:%s", best);
 	return 0;
+}
+
+int forge_detect_launch(const char *dir, const char *mc, const char *forge, char *launch, size_t len)
+{
+	char m[256];
+	snprintf(m, sizeof(m), "net/minecraftforge/forge/%s-%s", mc, forge);
+	return installer_detect_launch(dir, m, launch, len);
+}
+
+int mojang_java_for(const char *mc)
+{
+	McVersion *v;
+	int n;
+	char err[256];
+	int req = java_required_for_mc(mc);
+	if (mojang_versions(&v, &n, err, sizeof(err)) < 0)
+		return req;
+	for (int i = 0; i < n; i++)
+		if (!strcmp(v[i].id, mc)) {
+			char url[300], sha[64];
+			int j;
+			if (mojang_server_info(&v[i], url, sizeof(url), sha, sizeof(sha), &j, err, sizeof(err)) == 0)
+				req = j;
+			break;
+		}
+	free(v);
+	return req;
+}
+
+/* ---------------- NeoForge ---------------- */
+
+int neoforge_mc_of(const char *nf, char *mc, size_t len)
+{
+	int a = 0, b = 0, c = 0;
+	int n = sscanf(nf, "%d.%d.%d", &a, &b, &c);
+	if (n < 2 || a == 0)
+		return -1; /* snapshots (0.25w14...) ignorés */
+	if (a < 26) /* ancien schéma : 21.1.x -> 1.21.1, 21.0.x -> 1.21 */
+		snprintf(mc, len, b ? "1.%d.%d" : "1.%d", a, b);
+	else /* nouveau schéma : 26.4.1.x -> 26.4.1, 26.4.0.x -> 26.4 */
+		snprintf(mc, len, c ? "%d.%d.%d" : "%d.%d", a, b, c);
+	return 0;
+}
+
+static int cmp_neo(const void *x, const void *y)
+{
+	return version_cmp(((const NeoVersion *)y)->mc, ((const NeoVersion *)x)->mc);
+}
+
+int neoforge_versions(NeoVersion **out, int *count, char *err, size_t errlen)
+{
+	*out = NULL;
+	*count = 0;
+	char *body = fetch_cached(NEOFORGE_VERSIONS, "neoforge_versions.json", err, errlen);
+	if (!body)
+		return -1;
+	cJSON *root = cJSON_Parse(body);
+	free(body);
+	cJSON *vers = cJSON_GetObjectItemCaseSensitive(root, "versions");
+	if (!cJSON_IsArray(vers)) {
+		snprintf(err, errlen, "neoforge: %s", _(M_ERR_BAD_JSON));
+		cJSON_Delete(root);
+		return -1;
+	}
+	int cap = 64, n = 0;
+	NeoVersion *v = xcalloc((size_t)cap, sizeof(NeoVersion));
+	cJSON *it;
+	cJSON_ArrayForEach(it, vers)
+	{
+		if (!cJSON_IsString(it))
+			continue;
+		char mc[32];
+		if (neoforge_mc_of(it->valuestring, mc, sizeof(mc)) < 0)
+			continue;
+		int beta = strstr(it->valuestring, "beta") || strstr(it->valuestring, "alpha");
+		int k;
+		for (k = 0; k < n; k++)
+			if (!strcmp(v[k].mc, mc))
+				break;
+		if (k == n) {
+			if (n == cap) {
+				cap *= 2;
+				v = xrealloc(v, sizeof(NeoVersion) * (size_t)cap);
+			}
+			memset(&v[n], 0, sizeof(NeoVersion));
+			sstrcpy(v[n].mc, sizeof(v[n].mc), mc);
+			n++;
+		}
+		/* Garder la plus récente, en préférant les versions stables. */
+		NeoVersion *e = &v[k];
+		int better = !e->version[0] || (e->beta && !beta) ||
+			     (e->beta == beta && version_cmp(it->valuestring, e->version) > 0);
+		if (better) {
+			sstrcpy(e->version, sizeof(e->version), it->valuestring);
+			e->beta = beta;
+		}
+	}
+	cJSON_Delete(root);
+	qsort(v, (size_t)n, sizeof(NeoVersion), cmp_neo);
+	*out = v;
+	*count = n;
+	return 0;
+}
+
+int neoforge_download_installer(const char *version, const char *dest, dl_progress_fn cb, void *ud, char *err,
+				size_t errlen)
+{
+	char url[512];
+	snprintf(url, sizeof(url), "%s/%s/neoforge-%s-installer.jar", NEOFORGE_MAVEN, version, version);
+	return dl_to_file(url, dest, cb, ud, err, errlen);
+}
+
+/* ---------------- Fabric ---------------- */
+
+int fabric_game_versions(char (**out)[32], int *count, char *err, size_t errlen)
+{
+	*out = NULL;
+	*count = 0;
+	char *body = fetch_cached(FABRIC_META "/game", "fabric_game.json", err, errlen);
+	if (!body)
+		return -1;
+	cJSON *root = cJSON_Parse(body);
+	free(body);
+	if (!cJSON_IsArray(root)) {
+		snprintf(err, errlen, "fabric: %s", _(M_ERR_BAD_JSON));
+		cJSON_Delete(root);
+		return -1;
+	}
+	int n = cJSON_GetArraySize(root), k = 0;
+	char(*v)[32] = xcalloc((size_t)(n ? n : 1), 32);
+	cJSON *it;
+	cJSON_ArrayForEach(it, root)
+	{
+		cJSON *ver = cJSON_GetObjectItemCaseSensitive(it, "version");
+		if (cJSON_IsString(ver) && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(it, "stable")))
+			sstrcpy(v[k++], 32, ver->valuestring);
+	}
+	cJSON_Delete(root);
+	*out = v;
+	*count = k;
+	return 0;
+}
+
+static int fabric_first_stable(const char *what, const char *cache, char *out, size_t len, char *err, size_t errlen)
+{
+	char url[256];
+	snprintf(url, sizeof(url), "%s/%s", FABRIC_META, what);
+	char *body = fetch_cached(url, cache, err, errlen);
+	if (!body)
+		return -1;
+	cJSON *root = cJSON_Parse(body);
+	free(body);
+	int rc = -1;
+	cJSON *it;
+	cJSON_ArrayForEach(it, root)
+	{
+		cJSON *ver = cJSON_GetObjectItemCaseSensitive(it, "version");
+		if (cJSON_IsString(ver) && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(it, "stable"))) {
+			sstrcpy(out, len, ver->valuestring);
+			rc = 0;
+			break;
+		}
+	}
+	/* Pas de version marquée stable : on prend la première. */
+	if (rc < 0 && cJSON_IsArray(root) && cJSON_GetArraySize(root) > 0) {
+		cJSON *ver = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(root, 0), "version");
+		if (cJSON_IsString(ver)) {
+			sstrcpy(out, len, ver->valuestring);
+			rc = 0;
+		}
+	}
+	cJSON_Delete(root);
+	if (rc < 0)
+		snprintf(err, errlen, "fabric %s: %s", what, _(M_ERR_BAD_JSON));
+	return rc;
+}
+
+int fabric_latest(char *loader, size_t ll, char *installer, size_t il, char *err, size_t errlen)
+{
+	if (fabric_first_stable("loader", "fabric_loader.json", loader, ll, err, errlen) < 0)
+		return -1;
+	return fabric_first_stable("installer", "fabric_installer.json", installer, il, err, errlen);
+}
+
+int fabric_download_server(const char *mc, const char *loader, const char *installer, const char *dest,
+			   dl_progress_fn cb, void *ud, char *err, size_t errlen)
+{
+	char url[512];
+	snprintf(url, sizeof(url), "%s/loader/%s/%s/%s/server/jar", FABRIC_META, mc, loader, installer);
+	return dl_to_file(url, dest, cb, ud, err, errlen);
 }

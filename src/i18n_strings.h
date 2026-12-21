@@ -80,6 +80,8 @@ MSG(M_HELP, "Aide", "Help")
 MSG(M_HELP_TEXT,
     "Tableau de bord : n nouveau serveur, Entrée détail, s/x/r démarrer/arrêter/redémarrer, c console, p joueurs, b sauvegardes, f pare-feu, j versions de Java, l langue, q quitter.\n"
     "\n"
+    "Serveurs moddés (Forge, NeoForge, Fabric) : dans le détail d'un serveur, m ouvre les mods (recherche sur Modrinth, mises à jour, export d'un modpack pour les joueurs).\n"
+    "\n"
     "Les serveurs tournent en arrière-plan : quitter mcsm ne les arrête pas. Relancez mcsm (ou mcsm console <nom>) pour reprendre la main.\n"
     "\n"
     "Console : tapez une commande Minecraft (sans /), Entrée pour l'envoyer via RCON. ↑↓ historique, PgPréc/PgSuiv défiler, F2 joueurs, F5/F6/F7 démarrer/arrêter/redémarrer.\n"
@@ -88,6 +90,8 @@ MSG(M_HELP_TEXT,
     "\n"
     "Données : %s\nLancement : %s",
     "Dashboard: n new server, Enter details, s/x/r start/stop/restart, c console, p players, b backups, f firewall, j Java versions, l language, q quit.\n"
+    "\n"
+    "Modded servers (Forge, NeoForge, Fabric): in a server's details, m opens the mods (Modrinth search, updates, modpack export for players).\n"
     "\n"
     "Servers run in the background: quitting mcsm does not stop them. Run mcsm again (or mcsm console <name>) to take back control.\n"
     "\n"
@@ -313,6 +317,8 @@ MSG(M_EULA_REFUSED, "Création annulée : l'acceptation de l'EULA est obligatoi
 MSG(M_COPYING, "Copie du fichier...", "Copying file...")
 MSG(M_FORGE_INSTALLING, "Installation de Forge (téléchargement des bibliothèques, peut prendre plusieurs minutes)",
     "Installing Forge (downloading libraries, may take a few minutes)")
+MSG(M_NEOFORGE_INSTALLING, "Installation de NeoForge (téléchargement des bibliothèques, peut prendre plusieurs minutes)",
+    "Installing NeoForge (downloading libraries, may take a few minutes)")
 MSG(M_ERR_FORGE_INSTALL, "L'installeur Forge a échoué (code %d). Journal : %s",
     "The Forge installer failed (code %d). Log: %s")
 MSG(M_ERR_FORGE_LAUNCH, "Installation Forge terminée mais impossible de trouver comment la lancer dans %s.",
@@ -393,6 +399,85 @@ MSG(M_FW_CLI_OUTDATED, "à mettre à jour", "needs update")
 MSG(M_FW_CLI_OFF, "non configuré", "not set up")
 MSG(M_FW_CLI_OPEN, "Ports ouverts :", "Open ports:")
 
+/* ---- Mods et modpacks ---- */
+MSG(M_MR_NO_VERSION, "Aucune version de %s pour %s %s.", "No version of %s for %s %s.")
+MSG(M_MOD_NO_LOADER, "Ce serveur n'utilise pas de loader de mods (Forge, NeoForge ou Fabric).",
+    "This server does not use a mod loader (Forge, NeoForge or Fabric).")
+MSG(M_MOD_CLIENT_ONLY, "%s ne fonctionne que côté client (joueurs) : installation refusée sur le serveur.",
+    "%s only works on the client (players): refused on the server.")
+MSG(M_PACK_QUILT, "Ce modpack utilise Quilt, qui n'est pas géré par mcsm.", "This modpack uses Quilt, which mcsm does not support.")
+MSG(M_PACK_BAD_FILE, "Impossible de lire l'archive : %s", "Cannot read the archive: %s")
+MSG(M_PACK_UNSAFE, "Chemin dangereux refusé dans le modpack : %s", "Unsafe path refused in the modpack: %s")
+MSG(M_PACK_BAD_ENTRY, "fichier abîmé dans l'archive", "damaged file in the archive")
+MSG(M_PACK_UNKNOWN_LOADER, "Loader ou version de Minecraft du modpack inconnus.", "Unknown modpack loader or Minecraft version.")
+MSG(M_PACK_INFO, "Modpack « %s » : %s %s, Minecraft %s", "Modpack \"%s\": %s %s, Minecraft %s")
+MSG(M_MODS_TITLE, "Mods", "Mods")
+MSG(M_MODS_NONE, "Aucun mod installé.", "No mod installed.")
+MSG(M_MODS_COL, "MOD", "MOD")
+MSG(M_MODS_SOURCE_MR, "Modrinth", "Modrinth")
+MSG(M_MODS_SOURCE_MANUAL, "manuel", "manual")
+MSG(M_MODS_DISABLED, "désactivé", "disabled")
+MSG(M_MODS_CLIENT_WARN, "client uniquement !", "client only!")
+MSG(M_MODS_MUST_STOP, "Arrêtez le serveur avant de modifier ses mods.", "Stop the server before changing its mods.")
+MSG(M_MODS_NOT_FOUND, "Mod introuvable : %s", "Mod not found: %s")
+MSG(M_MODS_AMBIGUOUS, "Plusieurs mods correspondent à « %s » : précisez.", "Several mods match \"%s\": be more specific.")
+MSG(M_MODS_PLAN, "À installer :", "To install:")
+MSG(M_MODS_DEP, "(dépendance)", "(dependency)")
+MSG(M_MODS_ALREADY, "(déjà installé, sera remplacé)", "(already installed, will be replaced)")
+MSG(M_MODS_INSTALLED, "%d fichier(s) installé(s). Démarrez le serveur pour les charger.",
+    "%d file(s) installed. Start the server to load them.")
+MSG(M_MODS_NO_UPDATE, "Tous les mods sont à jour.", "All mods are up to date.")
+MSG(M_MODS_UPDATES, "%d mise(s) à jour disponible(s) :", "%d update(s) available:")
+MSG(M_MODS_CONFIRM_UPDATE, "Installer ces mises à jour ? [o/N] ", "Install these updates? [y/N] ")
+MSG(M_MODS_UPDATED, "%d mod(s) mis à jour.", "%d mod(s) updated.")
+MSG(M_MODS_EXPORTED, "Modpack client créé : %s\n%d mod(s) téléchargés depuis Modrinth par le launcher, %d inclus dans le fichier.",
+    "Client modpack created: %s\n%d mod(s) downloaded from Modrinth by the launcher, %d included in the file.")
+MSG(M_MODS_NO_RESULT, "Aucun résultat.", "No result.")
+MSG(M_TYPE_MODPACK, "Importer un modpack (.mrpack ou server pack .zip)", "Import a modpack (.mrpack or server pack .zip)")
+MSG(M_BETA, "(bêta)", "(beta)")
+MSG(M_NEOFORGE_OTHER, "> Autre version de NeoForge (saisie manuelle)...", "> Other NeoForge version (type it)...")
+MSG(M_ASK_NEOFORGE_VERSION, "Version de NeoForge, ex. 21.1.77 :", "NeoForge version, e.g. 21.1.77:")
+MSG(M_ERR_NEOFORGE_FORMAT, "Format attendu : 21.1.77", "Expected format: 21.1.77")
+MSG(M_ASK_PACK_PATH, "Chemin du modpack (.mrpack de Modrinth, ou server pack .zip de CurseForge...) :",
+    "Path of the modpack (Modrinth .mrpack, or server pack .zip from CurseForge...):")
+MSG(M_ERR_PACK_FILE, "Fichier introuvable.", "File not found.")
+MSG(M_PACK_READING, "Lecture du modpack...", "Reading the modpack...")
+MSG(M_ASK_PACK_LOADER, "Loader du modpack (non détecté)", "Modpack loader (not detected)")
+MSG(M_ASK_MC_VERSION, "Version de Minecraft du modpack, ex. 1.20.1 :", "Minecraft version of the modpack, e.g. 1.20.1:")
+MSG(M_ASK_LOADER_VERSION, "Version du loader, ex. 47.3.0 (Forge) ou 21.1.77 (NeoForge) :",
+    "Loader version, e.g. 47.3.0 (Forge) or 21.1.77 (NeoForge):")
+MSG(M_PACK_FILES, "\nFichiers pour le serveur : %d (sur %d)", "\nFiles for the server: %d (of %d)")
+MSG(M_PACK_CONFIRM, "Modpack « %s »\n\nLoader : %s %s\nMinecraft : %s%s\n\nInstaller ce modpack ?",
+    "Modpack \"%s\"\n\nLoader: %s %s\nMinecraft: %s%s\n\nInstall this modpack?")
+MSG(M_MENU_MODS, "Mods", "Mods")
+MSG(M_MODS_SEARCH, "Ajouter un mod (Modrinth)", "Add a mod (Modrinth)")
+MSG(M_ASK_MOD_SEARCH, "Rechercher sur Modrinth (ex. jei, lithium, create) :", "Search Modrinth (e.g. jei, lithium, create):")
+MSG(M_MODS_SEARCHING, "Recherche sur Modrinth...", "Searching Modrinth...")
+MSG(M_MODS_RESULTS, "« %s » : mods %s pour Minecraft %s, utilisables sur un serveur", "\"%s\": %s mods for Minecraft %s, usable on a server")
+MSG(M_MODS_INSTALLED_MARK, "[installé] ", "[installed] ")
+MSG(M_MODS_RESOLVING, "Recherche des versions et des dépendances...", "Looking up versions and dependencies...")
+MSG(M_MODS_CONFIRM_INSTALL, "Installer ?", "Install?")
+MSG(M_MODS_CHECKING, "Recherche des mises à jour...", "Checking for updates...")
+MSG(M_MODS_SCANNING, "Analyse des mods (identification sur Modrinth)...", "Scanning mods (identifying them on Modrinth)...")
+MSG(M_MODS_HEADER, "%s %s, Minecraft %s : %d mod(s), %d actif(s)", "%s %s, Minecraft %s: %d mod(s), %d enabled")
+MSG(M_MODS_RUNNING, "Serveur démarré : arrêtez-le pour ajouter, retirer ou mettre à jour des mods.",
+    "Server running: stop it to add, remove or update mods.")
+MSG(M_MODS_EMPTY_HINT, "Aucun mod. Appuyez sur / pour en chercher sur Modrinth, ou + pour ajouter un .jar.",
+    "No mods. Press / to search Modrinth, or + to add a .jar.")
+MSG(M_HINT_MODS, "/:chercher|+:ajouter .jar|espace:activer|d:retirer|u:mises à jour|e:exporter pour les joueurs|Échap:retour",
+    "/:search|+:add .jar|space:toggle|d:remove|u:updates|e:export for players|Esc:back")
+MSG(M_ASK_MOD_FILE, "Chemin ou URL d'un fichier .jar :", "Path or URL of a .jar file:")
+MSG(M_MODS_CONFIRM_REMOVE, "Retirer %s ?\n\n(%s sera supprimé. Retirer un mod peut faire disparaître ses blocs et objets du monde.)",
+    "Remove %s?\n\n(%s will be deleted. Removing a mod can make its blocks and items disappear from the world.)")
+MSG(M_MODS_EXPORT, "Modpack pour les joueurs", "Modpack for players")
+MSG(M_MODS_EXPORTING, "Création du modpack client...", "Creating the client modpack...")
+MSG(M_MODS_EXPORT_HELP, "Envoyez ce fichier à vos joueurs : dans Prism Launcher (Ajouter une instance > Importer) ou l'application Modrinth (Importer un modpack), il installe Minecraft, le loader et les mêmes mods que le serveur.",
+    "Send this file to your players: in Prism Launcher (Add Instance > Import) or the Modrinth app (Import a modpack), it installs Minecraft, the loader and the same mods as the server.")
+MSG(M_ERR_NO_JAVA, "aucun Java %d installé. Installez-le (sudo apt install openjdk-%d-jre-headless) ou téléchargez-le avec mcsm (touche j puis t), ou indiquez --java <chemin>. (Java %d)",
+    "no Java %d installed. Install it (sudo apt install openjdk-%d-jre-headless) or download it with mcsm (key j then t), or pass --java <path>. (Java %d)")
+MSG(M_PACK_SUMMARY, "Mods du serveur, généré par mcsm. À importer dans Prism Launcher ou l'application Modrinth.",
+    "Server mods, generated by mcsm. Import it into Prism Launcher or the Modrinth app.")
+
 /* ---- Ligne de commande ---- */
 MSG(M_EULA_CLI,
     "Ajoutez --accept-eula pour accepter l'EULA de Minecraft (https://aka.ms/MinecraftEULA).",
@@ -412,10 +497,14 @@ MSG(M_USAGE,
     "  mcsm backup  <nom> [libellé]  sauvegarder le monde\n"
     "  mcsm backups <nom>            lister les sauvegardes\n"
     "  mcsm restore <nom> <fichier>  restaurer une sauvegarde (serveur arrêté)\n"
-    "  mcsm create <nom> --vanilla <version|latest> | --forge <mc[-forge]> | --jar <fichier>\n"
+    "  mcsm create <nom> --vanilla <version|latest> | --forge <mc[-forge]> | --neoforge <mc|version>\n"
+    "        | --fabric <mc[:loader]> | --modpack <fichier.mrpack|.zip> | --jar <fichier>\n"
     "        [--memory Mo] [--port N] [--java chemin] [--autostart] [--no-autorestart] --accept-eula\n"
     "  mcsm firewall [apply [--yes] | disable | allow <port>[/udp] | deny <port>[/udp]]\n"
     "                                pare-feu nftables (sans argument : état)\n"
+    "  mcsm mods <nom> [list | search <texte> | add <mod|url|fichier> | remove <mod>\n"
+    "                  | enable <mod> | disable <mod> | update [--yes] | export]\n"
+    "                                mods du serveur (Forge, NeoForge, Fabric) via Modrinth\n"
     "  mcsm info                     informations sur la machine\n"
     "  mcsm java                     versions de Java détectées\n"
     "\n"
@@ -433,10 +522,14 @@ MSG(M_USAGE,
     "  mcsm backup  <name> [label]   back up the world\n"
     "  mcsm backups <name>           list backups\n"
     "  mcsm restore <name> <file>    restore a backup (server stopped)\n"
-    "  mcsm create <name> --vanilla <version|latest> | --forge <mc[-forge]> | --jar <file>\n"
+    "  mcsm create <name> --vanilla <version|latest> | --forge <mc[-forge]> | --neoforge <mc|version>\n"
+    "        | --fabric <mc[:loader]> | --modpack <file.mrpack|.zip> | --jar <file>\n"
     "        [--memory MB] [--port N] [--java path] [--autostart] [--no-autorestart] --accept-eula\n"
     "  mcsm firewall [apply [--yes] | disable | allow <port>[/udp] | deny <port>[/udp]]\n"
     "                                nftables firewall (no argument: status)\n"
+    "  mcsm mods <name> [list | search <text> | add <mod|url|file> | remove <mod>\n"
+    "                   | enable <mod> | disable <mod> | update [--yes] | export]\n"
+    "                                server mods (Forge, NeoForge, Fabric) through Modrinth\n"
     "  mcsm info                     machine information\n"
     "  mcsm java                     detected Java versions\n"
     "\n"

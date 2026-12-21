@@ -146,3 +146,37 @@ int dl_to_file(const char *url, const char *path, dl_progress_fn cb, void *ud, c
 	}
 	return 0;
 }
+
+int dl_post_json(const char *url, const char *json, char **out, char *err, size_t errlen)
+{
+	char errbuf[CURL_ERROR_SIZE] = "";
+	CURL *c = mk_handle(errbuf);
+	if (!c)
+		return -1;
+	MemBuf m = {0};
+	struct curl_slist *h = curl_slist_append(NULL, "Content-Type: application/json");
+	curl_easy_setopt(c, CURLOPT_URL, url);
+	curl_easy_setopt(c, CURLOPT_HTTPHEADER, h);
+	curl_easy_setopt(c, CURLOPT_POSTFIELDS, json);
+	curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, mem_write);
+	curl_easy_setopt(c, CURLOPT_WRITEDATA, &m);
+	curl_easy_setopt(c, CURLOPT_TIMEOUT, 60L);
+	CURLcode rc = curl_easy_perform(c);
+	curl_easy_cleanup(c);
+	curl_slist_free_all(h);
+	if (rc != CURLE_OK) {
+		set_err(err, errlen, rc, errbuf, url);
+		free(m.buf);
+		return -1;
+	}
+	*out = m.buf ? m.buf : xstrdup("");
+	return 0;
+}
+
+char *dl_escape(const char *s)
+{
+	char *e = curl_easy_escape(NULL, s, 0);
+	char *r = xstrdup(e ? e : "");
+	curl_free(e);
+	return r;
+}
