@@ -26,6 +26,8 @@ une Freebox) sur laquelle tournent **plusieurs serveurs en même temps**.
   la version de Minecraft, téléchargement d'Eclipse Temurin si besoin.
 - Interface en **français** et en **anglais** (touche `l`).
 
+[Vidéo de démonstration (80 s)](docs/demo.mp4)
+
 ![Tableau de bord](docs/tableau-de-bord.png)
 ![Console](docs/console.png)
 

@@ -77,7 +77,8 @@ static int cmd_list(void)
 			free(resp);
 			rcon_close(&r);
 		}
-		printf("%-16s %-8s %-10s %-6d %-12s %s\n", v[i].name, v[i].type, v[i].mc_version, v[i].port,
+		printf("%-16s %-8s %-10s %-6d %-12s %s\n", v[i].name,
+		       !strcmp(v[i].type, "vanilla") ? "Vanilla" : !strcmp(v[i].type, "forge") ? "Forge" : _(M_TYPE_CUSTOM_SHORT), v[i].mc_version, v[i].port,
 		       state_name(st.state), players);
 	}
 	free(v);

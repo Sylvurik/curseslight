@@ -31,7 +31,7 @@ enum {
 #define A_DIMC (COLOR_PAIR(CP_DIM) | A_BOLD)
 #define A_INFO (COLOR_PAIR(CP_INFO))
 #define A_KEY (COLOR_PAIR(CP_KEY) | A_BOLD)
-#define A_HEADER (COLOR_PAIR(CP_HEADER) | A_BOLD)
+#define A_HEADER (COLOR_PAIR(CP_HEADER))
 
 void ui_init(void);
 void ui_end(void);

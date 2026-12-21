@@ -46,14 +46,14 @@ void ui_init(void)
 		use_default_colors();
 		init_pair(CP_NORMAL, -1, -1);
 		init_pair(CP_TITLE, COLOR_CYAN, -1);
-		init_pair(CP_SEL, COLOR_BLACK, COLOR_CYAN);
+		init_pair(CP_SEL, COLOR_WHITE, COLOR_BLUE);
 		init_pair(CP_OK, COLOR_GREEN, -1);
 		init_pair(CP_WARN, COLOR_YELLOW, -1);
 		init_pair(CP_ERR, COLOR_RED, -1);
 		init_pair(CP_DIM, COLOR_BLACK, -1);
 		init_pair(CP_INFO, COLOR_CYAN, -1);
 		init_pair(CP_KEY, COLOR_YELLOW, -1);
-		init_pair(CP_HEADER, COLOR_WHITE, COLOR_BLUE);
+		init_pair(CP_HEADER, COLOR_BLACK, COLOR_CYAN);
 		init_pair(CP_MAGENTA, COLOR_MAGENTA, -1);
 		/* Le "gris" (noir gras) est illisible sur certains terminaux 8 couleurs. */
 		if (COLORS >= 16)
