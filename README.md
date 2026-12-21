@@ -1,2 +1,169 @@
-# mcsm
-Minecraft Server Manager. It's just a tool to setup a minecraft server on a computer.
+# mcsm — Minecraft Server Manager
+
+Gestionnaire de serveurs Minecraft en ligne de commande, avec une interface
+**ncurses**. Pensé pour une machine dédiée (par exemple un PC en DMZ derrière
+une Freebox) sur laquelle tournent **plusieurs serveurs en même temps**.
+
+- Création guidée d'un serveur : **Vanilla** (téléchargé chez Mojang),
+  **Forge** (installeur officiel) ou **jar personnel** (Spigot, Paper,
+  Fabric…), acceptation de l'EULA, choix de la mémoire, du port et de Java.
+- Plusieurs serveurs sur la même machine : ports attribués automatiquement
+  (25565, 25566…), un dossier par serveur.
+- Les serveurs tournent en arrière-plan (**services systemd utilisateur**) :
+  ils survivent à la fermeture de mcsm et à la déconnexion SSH, et peuvent
+  démarrer au boot.
+- **Console** : logs en direct et commandes d'administration envoyées par
+  **RCON**, avec historique. On reprend la main à tout moment avec `mcsm`.
+- **Infos machine** : CPU, RAM, disque, swap, charge, IP locale et IP publique,
+  ainsi que RAM, CPU, joueurs et durée de fonctionnement de chaque serveur.
+- **Joueurs** : connectés, whitelist, opérateurs, bannis ; expulser, bannir,
+  op/deop, whitelist en une touche.
+- **Sauvegardes** : à chaud (save-off / save-all / save-on), restauration,
+  rotation, sauvegardes automatiques (toutes les heures, chaque jour ou chaque
+  semaine) via des timers systemd.
+- **Redémarrage automatique** en cas de crash.
+- **Gestion de Java** : détection des Java installés, choix par serveur selon
+  la version de Minecraft, téléchargement d'Eclipse Temurin si besoin.
+- Interface en **français** et en **anglais** (touche `l`).
+
+[Vidéo de démonstration (80 s)](docs/demo.mp4)
+
+![Tableau de bord](docs/tableau-de-bord.png)
+![Console](docs/console.png)
+
+## Installation
+
+Dépendances (Debian / Ubuntu / Raspberry Pi OS) :
+
+```bash
+sudo apt install build-essential pkg-config libncurses-dev libcurl4-openssl-dev
+```
+
+Pour Fedora : `sudo dnf install gcc make ncurses-devel libcurl-devel`.
+Pour Arch : `sudo pacman -S base-devel ncurses curl`.
+
+Compilation et installation :
+
+```bash
+make
+make install-user        # dans ~/.local/bin (ou : sudo make install)
+```
+
+Java n'est pas obligatoire au départ : mcsm peut le télécharger (touche `j`,
+puis `t`).
+
+### Garder les serveurs allumés après déconnexion
+
+Les serveurs sont des services systemd **utilisateur**. Pour qu'ils continuent
+de tourner quand vous fermez votre session SSH, et pour qu'ils démarrent au
+boot, activez une fois le « linger » :
+
+```bash
+sudo loginctl enable-linger $USER
+```
+
+mcsm affiche un avertissement tant que ce n'est pas fait. Sur une machine sans
+systemd, mcsm passe en **mode direct** : les serveurs sont lancés détachés, le
+redémarrage automatique fonctionne, mais pas le démarrage au boot ni les
+sauvegardes programmées. Pour ces dernières, utilisez cron, par exemple
+`0 4 * * * mcsm backup survie`.
+
+## Utilisation
+
+Lancez simplement `mcsm`.
+
+| Écran | Touches |
+|---|---|
+| Tableau de bord | `Entrée` détail · `n` nouveau serveur · `s` démarrer · `x` arrêter · `r` redémarrer · `c` console · `p` joueurs · `b` sauvegardes · `j` Java · `l` langue · `?` aide · `q` quitter |
+| Détail d'un serveur | `c` console · `s`/`x`/`r` · `p` joueurs · `b` sauvegardes · `e` server.properties · `o` paramètres · `D` supprimer |
+| Console | `Entrée` envoyer · `↑↓` historique · `PgPréc`/`PgSuiv` défiler · `F2` joueurs · `F5`/`F6`/`F7` démarrer/arrêter/redémarrer · `Échap` retour |
+| Joueurs | `1`–`4` ou `←→` onglets · `k` expulser · `b` bannir · `o` op · `w` whitelist · `a` ajouter · `d` retirer · `t` activer la whitelist |
+| Sauvegardes | `n` nouvelle · `r` restaurer · `d` supprimer |
+
+Quitter mcsm **n'arrête pas** les serveurs.
+
+### En ligne de commande (scripts, cron, SSH)
+
+```text
+mcsm list                          liste des serveurs et leur état
+mcsm status  <nom>                 code de sortie 0 si le serveur est en ligne
+mcsm start | stop | restart <nom>
+mcsm console <nom>                 ouvre directement la console
+mcsm cmd <nom> <commande...>       ex. : mcsm cmd survie say Redémarrage dans 5 min
+mcsm backup  <nom> [libellé]
+mcsm backups <nom>
+mcsm restore <nom> <fichier>       serveur arrêté
+mcsm create  <nom> --vanilla <version|latest> | --forge <mc[-forge]> | --jar <fichier>
+             [--memory Mo] [--port N] [--java chemin] [--autostart] [--no-autorestart] --accept-eula
+mcsm info                          infos machine (CPU, RAM, IP...)
+mcsm java                          Java détectés
+```
+
+Options globales : `--lang fr|en`, `--version`.
+
+## Où sont les fichiers
+
+```text
+~/.mcsm/                     (ou $MCSM_HOME)
+├── mcsm.conf                configuration globale (langue, port de base, Java par défaut...)
+├── servers/<nom>/           un dossier par serveur : jar, monde, server.properties...
+│   ├── mcsm.conf            réglages mcsm du serveur (mémoire, Java, port, RCON...)
+│   └── mcsm-start.sh        script de lancement, régénéré à chaque démarrage
+├── backups/<nom>/           archives <nom>-AAAAMMJJ-HHMMSS.tar.gz
+├── java/                    Java téléchargés par mcsm
+└── cache/                   listes de versions, historique des consoles
+~/.config/systemd/user/mcsm-<nom>.service          service du serveur
+~/.config/systemd/user/mcsm-backup-<nom>.{service,timer}
+```
+
+Une sauvegarde contient le monde (`world`, `world_nether`, `world_the_end`),
+`server.properties`, les listes de joueurs (ops, whitelist, bans) et, pour
+Forge, les dossiers `mods` et `config`.
+
+## Sécurité (machine en DMZ)
+
+En DMZ, **tous** les ports de la machine sont exposés à Internet. Il n'y a donc
+aucune redirection à configurer sur la box, mais il faut un pare-feu.
+
+Le port RCON (port du jeu + 10000, par exemple 35565) écoute sur toutes les
+interfaces : Minecraft ne permet pas de le limiter à `127.0.0.1`. mcsm lui
+attribue un mot de passe aléatoire de 32 caractères, mais il vaut mieux le
+bloquer :
+
+```bash
+sudo ufw default deny incoming
+sudo ufw allow ssh
+sudo ufw allow 25565:25600/tcp     # ports de jeu
+sudo ufw enable
+```
+
+Les ports RCON (35565 et suivants) restent ainsi fermés depuis l'extérieur,
+alors que mcsm y accède en local.
+
+## Développement
+
+```bash
+make            # compile ./mcsm
+make test       # tests unitaires + tests de bout en bout
+```
+
+Les tests de bout en bout utilisent un **faux serveur Minecraft**
+(`tests/FakeServer.java`, compilé avec `javac`). Il imite les logs, RCON, les
+listes de joueurs, `stop` et SIGTERM. Les tests tournent en mode direct, dans
+un dossier temporaire, sans réseau.
+
+| Fichier | Rôle |
+|---|---|
+| `src/main.c` | ligne de commande |
+| `src/tui.c`, `src/ui.c` | interface ncurses (écrans, boîtes de dialogue) |
+| `src/service.c` | systemd (unités, timers) et mode direct |
+| `src/rcon.c` | client RCON |
+| `src/server.c`, `src/install.c` | configuration et installation des serveurs |
+| `src/sources.c` | versions Mojang et Forge |
+| `src/java.c` | détection et téléchargement de Java |
+| `src/backup.c`, `src/players.c`, `src/sysinfo.c` | sauvegardes, joueurs, infos machine |
+| `src/i18n_strings.h` | tous les textes FR / EN |
+| `third_party/cJSON.*` | analyseur JSON (licence MIT) |
+
+Pour ajouter une langue : ajoutez une colonne dans `src/i18n_strings.h` et une
+entrée dans `src/i18n.c`.
