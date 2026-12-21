@@ -397,6 +397,36 @@ int ui_confirm(const char *title, const char *text)
 	return result;
 }
 
+int ui_countdown(const char *title, const char *text, int seconds)
+{
+	WINDOW *save = dlg_begin();
+	time_t end = time(NULL) + seconds;
+	int result = -2;
+	while (result == -2) {
+		int left = (int)(end - time(NULL));
+		if (left <= 0) {
+			result = -1;
+			break;
+		}
+		char buf[2048];
+		snprintf(buf, sizeof(buf), text, left);
+		draw_text_dialog(title, buf, _(M_YES_NO), A_WARN);
+		refresh();
+		wint_t ch;
+		int rc = ui_getkey(250, &ch);
+		if (rc == KEY_CODE_YES && ch == KEY_RESIZE)
+			clear();
+		if (rc != OK)
+			continue;
+		if (ch == 'o' || ch == 'O' || ch == 'y' || ch == 'Y')
+			result = 1;
+		else if (ch == 'n' || ch == 'N' || ch == UI_KEY_ESC)
+			result = 0;
+	}
+	dlg_end(save);
+	return result;
+}
+
 void ui_wait(const char *title, const char *text)
 {
 	wait_bg_save();

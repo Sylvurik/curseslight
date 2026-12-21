@@ -22,6 +22,8 @@ typedef struct {
 	int base_port;           /* premier port de jeu proposé */
 	int backup_keep;         /* nombre de sauvegardes conservées par défaut */
 	char default_java[PATH_MAX];
+	char fw_tcp[512]; /* ports TCP ouverts à la main dans le pare-feu */
+	char fw_udp[512];
 } GlobalConf;
 
 extern Paths g_paths;

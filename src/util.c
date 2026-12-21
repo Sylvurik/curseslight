@@ -132,6 +132,19 @@ size_t utf8_bytes_for(const char *s, size_t nchars)
 	return i;
 }
 
+const char *upad(const char *s, int width)
+{
+	static char bufs[8][512];
+	static int k;
+	char *b = bufs[k++ % 8];
+	sstrcpy(b, sizeof(bufs[0]), s);
+	size_t n = strlen(b);
+	for (int w = (int)utf8_len(b); w < width && n < sizeof(bufs[0]) - 1; w++)
+		b[n++] = ' ';
+	b[n] = '\0';
+	return b;
+}
+
 int file_exists(const char *path)
 {
 	struct stat st;

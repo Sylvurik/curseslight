@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include "../src/config.h"
+#include "../src/firewall.h"
 #include "../src/i18n.h"
 #include "../src/java.h"
 #include "../src/players.h"
@@ -139,6 +140,44 @@ int main(void)
 	CHECK(t.port == 25570 && t.memory_mb == 4096 && !t.autorestart && !strcmp(t.backup_schedule, "daily"));
 	CHECK(!strcmp(t.java, "/opt/my java/bin/java"));
 	CHECK(server_load("../etc", &t) < 0);
+
+	/* --- pare-feu : listes de ports, règles, ports SSH --- */
+	FwPorts fp = {0};
+	fw_add(&fp, 25566, 0);
+	fw_add(&fp, 22, 0);
+	fw_add(&fp, 25566, 0);
+	fw_add(&fp, 70000, 0);
+	fw_add(&fp, 19132, 1);
+	char fl[256];
+	fw_format_list(fp.tcp, fp.ntcp, fl, sizeof(fl));
+	CHECK(!strcmp(fl, "22,25566") && fp.nudp == 1);
+	FwPorts fq = {0};
+	fw_parse_list("25566, 22 ,x,0", fq.tcp, &fq.ntcp, FW_MAX_PORTS);
+	fw_add(&fq, 19132, 1);
+	CHECK(fw_equal(&fp, &fq));
+	char *rs = fw_ruleset(&fp);
+	CHECK(str_starts(rs, "# mcsm-firewall tcp=22,25566 udp=19132\n"));
+	CHECK(strstr(rs, "policy drop;") && strstr(rs, "tcp dport { 22,25566 } accept"));
+	CHECK(strstr(rs, "udp dport { 19132 } accept") && strstr(rs, "ct state established,related accept"));
+	CHECK(strstr(rs, "delete table inet mcsm\ntable inet mcsm {"));
+	free(rs);
+	snprintf(p, sizeof(p), "%s/sshd_config", home);
+	const char *sshd = "# Port 9999\n  Port 2222\nPort\t2223\nPasswordAuthentication no\n";
+	write_file(p, sshd, strlen(sshd), 0644);
+	setenv("MCSM_SSHD_CONFIG", p, 1);
+	unsetenv("SSH_CONNECTION");
+	FwPorts sp = {0};
+	fw_ssh_ports(&sp);
+	CHECK(sp.ntcp == 2 && sp.tcp[0] == 2222 && sp.tcp[1] == 2223);
+	setenv("SSH_CONNECTION", "192.168.1.10 51000 192.168.1.20 2200", 1);
+	memset(&sp, 0, sizeof(sp));
+	fw_ssh_ports(&sp);
+	CHECK(sp.ntcp == 3 && sp.tcp[0] == 2200);
+	setenv("MCSM_SSHD_CONFIG", "/nonexistent", 1);
+	unsetenv("SSH_CONNECTION");
+	memset(&sp, 0, sizeof(sp));
+	fw_ssh_ports(&sp);
+	CHECK(sp.ntcp == 1 && sp.tcp[0] == 22);
 
 	rm_rf(home);
 	printf("Tests unitaires : %d OK, %d échec(s)\n", g_pass, g_fail);

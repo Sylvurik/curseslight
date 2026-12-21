@@ -67,6 +67,9 @@ int ui_confirm(const char *title, const char *text);
 int ui_input(const char *title, const char *prompt, char *buf, size_t len);
 /* Liste de choix. filterable : la frappe filtre la liste. Renvoie l'indice ou -1. */
 int ui_menu(const char *title, const char *const *items, int n, int sel, int filterable);
+/* Question oui/non avec compte à rebours. text contient un %d (secondes
+ * restantes). Renvoie 1 (oui), 0 (non) ou -1 (délai écoulé). */
+int ui_countdown(const char *title, const char *text, int seconds);
 /* Fenêtre d'attente (non bloquante, s'efface au prochain dessin). */
 void ui_wait(const char *title, const char *text);
 /* Rappel de progression pour les téléchargements (ud = libellé). */

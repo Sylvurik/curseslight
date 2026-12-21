@@ -16,6 +16,7 @@
 
 #include "backup.h"
 #include "config.h"
+#include "firewall.h"
 #include "i18n.h"
 #include "install.h"
 #include "java.h"
@@ -68,6 +69,8 @@ static SV *sv_find(const char *name)
 }
 
 static void sv_poll(int force);
+static void fw_maybe_propose(void);
+static int g_fw_state = -1; /* voir fw_state() */
 
 static void sv_reload(void)
 {
@@ -132,6 +135,7 @@ static void sv_poll(int force)
 		return;
 	g_last_poll = now;
 	sysinfo_update(&g_si);
+	g_fw_state = fw_state();
 	for (int i = 0; i < g_nsv; i++)
 		sv_poll_one(&g_sv[i], now, force);
 }
@@ -1268,17 +1272,17 @@ static void screen_settings(const char *name)
 		const int sysd = svc_use_systemd();
 		char items[10][PATH_MAX + 64];
 		int n = 0;
-		snprintf(items[n++], sizeof(items[0]), "%-28s %d %s", _(M_SET_MEMORY), s->memory_mb, _(M_MB));
-		snprintf(items[n++], sizeof(items[0]), "%-28s %s", _(M_SET_JAVA), s->java);
-		snprintf(items[n++], sizeof(items[0]), "%-28s %s", _(M_SET_JVM_ARGS), *s->jvm_args ? s->jvm_args : "-");
-		snprintf(items[n++], sizeof(items[0]), "%-28s %d  (RCON %d)", _(M_SET_PORT), s->port, s->rcon_port);
-		snprintf(items[n++], sizeof(items[0]), "%-28s %s", _(M_SET_AUTORESTART),
+		snprintf(items[n++], sizeof(items[0]), "%s %d %s", upad(_(M_SET_MEMORY), 28), s->memory_mb, _(M_MB));
+		snprintf(items[n++], sizeof(items[0]), "%s %s", upad(_(M_SET_JAVA), 28), s->java);
+		snprintf(items[n++], sizeof(items[0]), "%s %s", upad(_(M_SET_JVM_ARGS), 28), *s->jvm_args ? s->jvm_args : "-");
+		snprintf(items[n++], sizeof(items[0]), "%s %d  (RCON %d)", upad(_(M_SET_PORT), 28), s->port, s->rcon_port);
+		snprintf(items[n++], sizeof(items[0]), "%s %s", upad(_(M_SET_AUTORESTART), 28),
 			 s->autorestart ? _(M_YES) : _(M_NO));
-		snprintf(items[n++], sizeof(items[0]), "%-28s %s", _(M_SET_AUTOSTART),
+		snprintf(items[n++], sizeof(items[0]), "%s %s", upad(_(M_SET_AUTOSTART), 28),
 			 !sysd ? _(M_NEEDS_SYSTEMD) : s->autostart ? _(M_YES) : _(M_NO));
-		snprintf(items[n++], sizeof(items[0]), "%-28s %s", _(M_SET_BACKUP_SCHED),
+		snprintf(items[n++], sizeof(items[0]), "%s %s", upad(_(M_SET_BACKUP_SCHED), 28),
 			 !sysd ? _(M_NEEDS_SYSTEMD) : sched_label(s->backup_schedule));
-		snprintf(items[n++], sizeof(items[0]), "%-28s %d", _(M_SET_BACKUP_KEEP), s->backup_keep);
+		snprintf(items[n++], sizeof(items[0]), "%s %d", upad(_(M_SET_BACKUP_KEEP), 28), s->backup_keep);
 		if (ui_too_small(60, 14)) {
 			wint_t c;
 			if (ui_getkey(200, &c) == OK && c == UI_KEY_ESC)
@@ -1380,6 +1384,8 @@ static void screen_settings(const char *name)
 			ui_message(_(M_ERROR), err);
 		else
 			ui_flash(A_OK, "%s", svc_is_active(sv->st.state) ? _(M_SAVED_RESTART) : _(M_SAVED));
+		if (sel == 3)
+			fw_maybe_propose();
 	}
 }
 
@@ -1422,6 +1428,7 @@ static int delete_server(const char *name)
 	unlink(hp);
 	sv_reload();
 	ui_flash(A_OK, _(M_DELETED), name);
+	fw_maybe_propose();
 	return 1;
 }
 
@@ -1780,11 +1787,247 @@ static void wizard_create(void)
 	if (install_finish(&s, err, sizeof(err)) < 0)
 		ui_message(_(M_ERROR), err);
 	sv_reload();
+	fw_maybe_propose();
 	snprintf(msg, sizeof(msg), _(M_CREATED), s.name);
 	if (ui_confirm(_(M_NEW_SERVER), msg)) {
 		SV *sv = sv_find(s.name);
 		if (sv)
 			act_start(sv);
+	}
+}
+
+/* ================================================================== */
+/* Pare-feu                                                           */
+/* ================================================================== */
+
+/* Commande root non interactive, avec repli sur sudo interactif si un mot
+ * de passe est demandé (sudo -n renvoie 1). */
+static int fw_priv_tui(const char *sub)
+{
+	int rc = fw_priv(sub, NULL, 0);
+	if (rc == 1) {
+		ui_suspend();
+		printf("\n%s\n\n", _(M_FW_SUDO_INTRO));
+		rc = fw_priv(sub, NULL, 1);
+		ui_resume();
+	}
+	return rc;
+}
+
+static void wait_enter(void)
+{
+	printf("\n%s", _(M_PRESS_ENTER));
+	fflush(stdout);
+	int ch;
+	while ((ch = getchar()) != '\n' && ch != EOF)
+		;
+}
+
+static void fw_apply_tui(void)
+{
+	if (!fw_nft_available()) {
+		ui_message(_(M_FIREWALL), _(M_FW_NO_NFT));
+		return;
+	}
+	FwPorts p;
+	fw_desired(&p, NULL, NULL);
+	ui_suspend();
+	printf("\n%s\n\n", _(M_FW_SUDO_INTRO));
+	int rc = fw_priv("_apply", &p, 1);
+	if (rc != 0)
+		wait_enter();
+	ui_resume();
+	clear();
+	if (rc != 0) {
+		ui_flash(A_ERR, _(M_FW_APPLY_FAILED), rc);
+		return;
+	}
+	int r = ui_countdown(_(M_FIREWALL), _(M_FW_CONFIRM_TUI), fw_timeout());
+	if (r == 1) {
+		rc = fw_priv_tui("_confirm");
+		if (rc == 0)
+			ui_flash(A_OK, "%s", _(M_FW_CONFIRMED));
+		else if (rc == 3)
+			ui_message(_(M_FIREWALL), _(M_FW_TOO_LATE));
+		else
+			ui_flash(A_ERR, _(M_FW_APPLY_FAILED), rc);
+	} else if (r == 0) {
+		rc = fw_priv_tui("_rollback");
+		ui_flash(rc == 0 || rc == 3 ? A_WARN : A_ERR, "%s", _(M_FW_ROLLED_BACK));
+	} else {
+		ui_message(_(M_FIREWALL), _(M_FW_TOO_LATE));
+	}
+	g_fw_state = fw_state();
+}
+
+static void fw_maybe_propose(void)
+{
+	if (fw_state() == 0 && ui_confirm(_(M_FIREWALL), _(M_FW_PROPOSE)))
+		fw_apply_tui();
+	g_fw_state = fw_state();
+}
+
+/* "8080", "19132/udp" -> port et protocole. */
+static int parse_port_spec(const char *s, int *port, int *udp)
+{
+	char *end;
+	long v = strtol(s, &end, 10);
+	if (v < 1 || v > 65535)
+		return -1;
+	*udp = 0;
+	if (*end == '/') {
+		if (!strcasecmp(end + 1, "udp"))
+			*udp = 1;
+		else if (strcasecmp(end + 1, "tcp"))
+			return -1;
+	} else if (*end) {
+		return -1;
+	}
+	*port = (int)v;
+	return 0;
+}
+
+static void manual_ports_edit(int port, int udp, int add)
+{
+	char *list = udp ? g_conf.fw_udp : g_conf.fw_tcp;
+	int v[FW_MAX_PORTS], n = 0;
+	fw_parse_list(list, v, &n, FW_MAX_PORTS);
+	FwPorts tmp = {0};
+	for (int i = 0; i < n; i++)
+		if (add || v[i] != port)
+			fw_add(&tmp, v[i], 0);
+	if (add)
+		fw_add(&tmp, port, 0);
+	fw_format_list(tmp.tcp, tmp.ntcp, list, sizeof(g_conf.fw_tcp));
+	config_save();
+}
+
+static void screen_firewall(void)
+{
+	int sel = 0;
+	const char *other = fw_other_firewall();
+	for (;;) {
+		if (g_quit)
+			break;
+		sv_poll(0);
+		FwRule *rules;
+		int nr;
+		FwPorts want, have;
+		fw_desired(&want, &rules, &nr);
+		int configured = fw_applied(&have) == 0;
+		if (ui_too_small(70, 16)) {
+			free(rules);
+			wint_t c;
+			if (ui_getkey(200, &c) == OK && c == UI_KEY_ESC)
+				break;
+			continue;
+		}
+		erase();
+		ui_box(0, 0, LINES - 2, COLS, _(M_FIREWALL), A_TITLE);
+		int st = !configured ? -1 : fw_equal(&want, &have) ? 1 : 0;
+		ui_text(1, 2, 14, A_DIMC, _(M_FW_LBL_STATE), 0);
+		ui_text(1, 16, COLS - 18, st == 1 ? A_OK : A_WARN,
+			st == 1 ? _(M_FW_ST_ACTIVE) : st == 0 ? _(M_FW_ST_OUTDATED) : _(M_FW_ST_NONE), 0);
+		ui_text(2, 2, 14, A_DIMC, _(M_FW_LBL_ENGINE), 0);
+		if (fw_nft_available())
+			ui_text(2, 16, COLS - 18, 0, _(M_FW_ENGINE), 0);
+		else
+			ui_text(2, 16, COLS - 18, A_ERR, _(M_FW_NO_NFT), 0);
+		int y = 3;
+		if (other)
+			ui_textf(y++, 2, COLS - 4, A_WARN, _(M_FW_OTHER), other);
+		y++;
+		ui_text(y++, 2, COLS - 4, 0, _(M_FW_POLICY), 0);
+		int list_top = y;
+		int h = LINES - 3 - list_top;
+		if (sel >= nr)
+			sel = nr ? nr - 1 : 0;
+		int top = sel >= h ? sel - h + 1 : 0;
+		for (int i = 0; i < h && top + i < nr; i++) {
+			FwRule *r = &rules[top + i];
+			char line[256];
+			int in_have = 0;
+			const int *hv = r->udp ? have.udp : have.tcp;
+			int hn = r->udp ? have.nudp : have.ntcp;
+			for (int k = 0; k < hn; k++)
+				if (hv[k] == r->port)
+					in_have = 1;
+			snprintf(line, sizeof(line), "  %5d/%s   %s %s", r->port, r->udp ? "udp" : "tcp", upad(r->what, 30),
+				 configured && !in_have ? _(M_FW_NEW) : "");
+			ui_text(list_top + i, 2, COLS - 4, top + i == sel ? A_SEL : 0, line, 1);
+		}
+		/* Ports encore ouverts mais qui ne sont plus souhaités. */
+		int extra_y = list_top + (nr < h ? nr : h);
+		for (int pass = 0; pass < 2 && configured; pass++) {
+			const int *hv = pass ? have.udp : have.tcp;
+			int hn = pass ? have.nudp : have.ntcp;
+			const int *wv = pass ? want.udp : want.tcp;
+			int wn = pass ? want.nudp : want.ntcp;
+			for (int k = 0; k < hn && extra_y < LINES - 3; k++) {
+				int found = 0;
+				for (int j = 0; j < wn; j++)
+					if (wv[j] == hv[k])
+						found = 1;
+				if (!found)
+					ui_textf(extra_y++, 2, COLS - 4, A_DIMC, "  %5d/%s   %s", hv[k], pass ? "udp" : "tcp",
+						 _(M_FW_WILL_CLOSE));
+			}
+		}
+		ui_draw_flash();
+		ui_hints(_(M_HINT_FIREWALL));
+		refresh();
+
+		wint_t ch;
+		int rc = ui_getkey(1000, &ch);
+		FwRule cur = nr ? rules[sel] : (FwRule){0};
+		free(rules);
+		if (rc == ERR)
+			continue;
+		if (rc == KEY_CODE_YES) {
+			if (ch == KEY_UP && sel > 0)
+				sel--;
+			else if (ch == KEY_DOWN && sel + 1 < nr)
+				sel++;
+			else if (ch == KEY_RESIZE)
+				clear();
+			continue;
+		}
+		if (ch == UI_KEY_ESC || ch == 'q')
+			break;
+		if (ch == 'a') {
+			fw_apply_tui();
+		} else if (ch == '+') {
+			char buf[32] = "";
+			int port, udp;
+			if (!ui_input(_(M_FIREWALL), _(M_FW_ASK_PORT), buf, sizeof(buf)) || !*buf)
+				continue;
+			trim(buf);
+			if (parse_port_spec(buf, &port, &udp) < 0) {
+				ui_message(_(M_ERROR), _(M_FW_ERR_PORT));
+				continue;
+			}
+			manual_ports_edit(port, udp, 1);
+			ui_flash(A_OK, _(M_FW_PORT_ADDED), port, udp ? "udp" : "tcp");
+		} else if (ch == '-') {
+			if (!nr || strcmp(cur.what, _(M_FW_MANUAL))) {
+				ui_flash(A_WARN, "%s", _(M_FW_ONLY_MANUAL));
+				continue;
+			}
+			manual_ports_edit(cur.port, cur.udp, 0);
+			ui_flash(A_OK, _(M_FW_PORT_REMOVED), cur.port, cur.udp ? "udp" : "tcp");
+		} else if (ch == 'd') {
+			if (!configured || !ui_confirm(_(M_FIREWALL), _(M_FW_CONFIRM_DISABLE)))
+				continue;
+			ui_suspend();
+			printf("\n%s\n\n", _(M_FW_SUDO_INTRO));
+			int r = fw_priv("_disable", NULL, 1);
+			if (r != 0)
+				wait_enter();
+			ui_resume();
+			clear();
+			ui_flash(r == 0 ? A_OK : A_ERR, "%s", r == 0 ? _(M_FW_DISABLED) : _(M_ERROR));
+		}
+		g_fw_state = fw_state();
 	}
 }
 
@@ -1795,7 +2038,7 @@ static void wizard_create(void)
 static void draw_dashboard(int sel, int *top)
 {
 	erase();
-	int th = 8;
+	int th = 9;
 	int iw = COLS * 34 / 100;
 	if (iw < 34)
 		iw = 34;
@@ -1823,6 +2066,9 @@ static void draw_dashboard(int sel, int *top)
 		ui_text(5, 2 + lw, vw, svc_use_systemd() ? 0 : A_WARN, svc_backend_name(), 0);
 	ui_text(6, 2, lw, A_DIMC, _(M_LBL_SERVERS), 0);
 	ui_textf(6, 2 + lw, vw, online ? A_OK : 0, _(M_SERVERS_ONLINE), online, g_nsv);
+	ui_text(7, 2, lw, A_DIMC, _(M_FIREWALL), 0);
+	ui_text(7, 2 + lw, vw, g_fw_state == 1 ? A_OK : A_WARN,
+		g_fw_state == 1 ? _(M_FW_SHORT_ON) : g_fw_state == 0 ? _(M_FW_SHORT_OUTDATED) : _(M_FW_SHORT_OFF), 0);
 
 	/* ---- Performance ---- */
 	ui_box(0, iw, th, pw, _(M_PERFORMANCE), A_DIMC);
@@ -1862,8 +2108,9 @@ static void draw_dashboard(int sel, int *top)
 	ui_box(th, 0, sh, COLS, _(M_SERVERS), A_DIMC);
 	int show_cpu = COLS >= 92, show_up = COLS >= 102;
 	char hdr[512];
-	snprintf(hdr, sizeof(hdr), "  %-16s %-8s %-10s %-6s %-14s %-8s %-9s", _(M_COL_NAME), _(M_COL_TYPE),
-		 _(M_COL_VERSION), _(M_COL_PORT), _(M_COL_STATE), _(M_COL_PLAYERS), _(M_COL_RAM));
+	snprintf(hdr, sizeof(hdr), "  %s %s %s %s %s %s %s", upad(_(M_COL_NAME), 16), upad(_(M_COL_TYPE), 8),
+		 upad(_(M_COL_VERSION), 10), upad(_(M_COL_PORT), 6), upad(_(M_COL_STATE), 14),
+		 upad(_(M_COL_PLAYERS), 8), upad(_(M_COL_RAM), 9));
 	if (show_cpu)
 		strcat(hdr, " CPU   ");
 	if (show_up) {
@@ -2016,6 +2263,7 @@ int tui_run(const char *console_for)
 		case 'p': if (sv) screen_players(name); break;
 		case 'b': if (sv) screen_backups(name); break;
 		case 'j': screen_java(); break;
+		case 'f': screen_firewall(); break;
 		case 'l':
 			sstrcpy(g_conf.lang, sizeof(g_conf.lang), i18n_lang() == LANG_FR ? "en" : "fr");
 			i18n_set(g_conf.lang);

@@ -52,6 +52,7 @@ tests/build/unit_tests: tests/unit_tests.c $(LIB_OBJ)
 test: mcsm tests/build/unit_tests
 	./tests/build/unit_tests
 	./tests/run_tests.sh
+	./tests/firewall_test.sh
 
 clean:
 	rm -rf build mcsm tests/build

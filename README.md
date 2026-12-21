@@ -22,6 +22,8 @@ une Freebox) sur laquelle tournent **plusieurs serveurs en même temps**.
   rotation, sauvegardes automatiques (toutes les heures, chaque jour ou chaque
   semaine) via des timers systemd.
 - **Redémarrage automatique** en cas de crash.
+- **Pare-feu** nftables pour une machine en DMZ : seuls SSH et les ports de
+  jeu restent ouverts, avec restauration automatique en cas de problème.
 - **Gestion de Java** : détection des Java installés, choix par serveur selon
   la version de Minecraft, téléchargement d'Eclipse Temurin si besoin.
 - Interface en **français** et en **anglais** (touche `l`).
@@ -74,7 +76,7 @@ Lancez simplement `mcsm`.
 
 | Écran | Touches |
 |---|---|
-| Tableau de bord | `Entrée` détail · `n` nouveau serveur · `s` démarrer · `x` arrêter · `r` redémarrer · `c` console · `p` joueurs · `b` sauvegardes · `j` Java · `l` langue · `?` aide · `q` quitter |
+| Tableau de bord | `Entrée` détail · `n` nouveau serveur · `s` démarrer · `x` arrêter · `r` redémarrer · `c` console · `p` joueurs · `b` sauvegardes · `f` pare-feu · `j` Java · `l` langue · `?` aide · `q` quitter |
 | Détail d'un serveur | `c` console · `s`/`x`/`r` · `p` joueurs · `b` sauvegardes · `e` server.properties · `o` paramètres · `D` supprimer |
 | Console | `Entrée` envoyer · `↑↓` historique · `PgPréc`/`PgSuiv` défiler · `F2` joueurs · `F5`/`F6`/`F7` démarrer/arrêter/redémarrer · `Échap` retour |
 | Joueurs | `1`–`4` ou `←→` onglets · `k` expulser · `b` bannir · `o` op · `w` whitelist · `a` ajouter · `d` retirer · `t` activer la whitelist |
@@ -95,6 +97,7 @@ mcsm backups <nom>
 mcsm restore <nom> <fichier>       serveur arrêté
 mcsm create  <nom> --vanilla <version|latest> | --forge <mc[-forge]> | --jar <fichier>
              [--memory Mo] [--port N] [--java chemin] [--autostart] [--no-autorestart] --accept-eula
+mcsm firewall [apply|disable|allow|deny]   pare-feu (voir plus bas)
 mcsm info                          infos machine (CPU, RAM, IP...)
 mcsm java                          Java détectés
 ```
@@ -120,42 +123,78 @@ Une sauvegarde contient le monde (`world`, `world_nether`, `world_the_end`),
 `server.properties`, les listes de joueurs (ops, whitelist, bans) et, pour
 Forge, les dossiers `mods` et `config`.
 
-## Sécurité (machine en DMZ)
+## Sécurité : le pare-feu (machine en DMZ)
 
-En DMZ, **tous** les ports de la machine sont exposés à Internet. Il n'y a donc
-aucune redirection à configurer sur la box, mais il faut un pare-feu.
+En DMZ, **tous** les ports de la machine sont exposés à Internet : il n'y a
+aucune redirection à configurer sur la box, mais il faut un pare-feu. Le port
+RCON (port du jeu + 10000) écoute en effet sur toutes les interfaces, car
+Minecraft ne permet pas de le limiter à `127.0.0.1`.
 
-Le port RCON (port du jeu + 10000, par exemple 35565) écoute sur toutes les
-interfaces : Minecraft ne permet pas de le limiter à `127.0.0.1`. mcsm lui
-attribue un mot de passe aléatoire de 32 caractères, mais il vaut mieux le
-bloquer :
+mcsm installe et maintient un pare-feu **nftables** dans sa propre table
+(`inet mcsm`), sans toucher aux autres règles :
 
-```bash
-sudo ufw default deny incoming
-sudo ufw allow ssh
-sudo ufw allow 25565:25600/tcp     # ports de jeu
-sudo ufw enable
+- tout est **refusé en entrée**, sauf SSH, les ports de jeu des serveurs mcsm,
+  le port « query » (UDP) s'il est activé, et les ports ajoutés à la main ;
+- les ports **RCON restent fermés** depuis l'extérieur, mcsm y accède en local ;
+- le ping (ICMP), le DHCP et les connexions déjà établies restent autorisés ;
+- les règles sont rechargées au démarrage par le service
+  `mcsm-firewall.service`.
+
+![Pare-feu](docs/pare-feu.png)
+
+Dans l'interface, la touche `f` ouvre l'écran Pare-feu (`a` appliquer,
+`+` ouvrir un port, `d` désactiver). Après la création ou la suppression d'un
+serveur, ou un changement de port, mcsm propose de mettre les règles à jour.
+En ligne de commande :
+
+```text
+mcsm firewall                     état et ports ouverts
+mcsm firewall apply [--yes]       appliquer les règles
+mcsm firewall allow 8080          ouvrir un port à la main (ou 19132/udp)
+mcsm firewall deny 8080           le retirer
+mcsm firewall disable             supprimer le pare-feu mcsm
 ```
 
-Les ports RCON (35565 et suivants) restent ainsi fermés depuis l'extérieur,
-alors que mcsm y accède en local.
+**Droits root** : appliquer les règles demande le mot de passe `sudo`. mcsm
+reste un programme utilisateur et ne relance en root que la partie pare-feu
+(`sudo mcsm firewall _apply ...`). Le fichier de règles est
+`/etc/mcsm/firewall.nft`.
+
+**Pas de risque de se bloquer dehors** :
+
+- le port SSH est toujours ouvert, qu'il vienne de la connexion en cours ou de
+  `/etc/ssh/sshd_config` (22 par défaut) ;
+- après chaque application, il faut confirmer dans les 60 secondes, de
+  préférence après avoir testé une **nouvelle** connexion SSH. Sans
+  confirmation, par exemple si la connexion a été coupée, les anciennes règles
+  sont restaurées automatiquement.
+
+Prérequis : `sudo apt install nftables` si la commande `nft` est absente.
+
+Si ufw ou firewalld sont aussi actifs, les deux pare-feu s'appliquent : un port
+doit alors être ouvert dans les deux. mcsm le signale.
 
 ## Développement
 
 ```bash
 make            # compile ./mcsm
-make test       # tests unitaires + tests de bout en bout
+make test       # tests unitaires, de bout en bout, et du pare-feu (en root)
 ```
 
 Les tests de bout en bout utilisent un **faux serveur Minecraft**
 (`tests/FakeServer.java`, compilé avec `javac`). Il imite les logs, RCON, les
 listes de joueurs, `stop` et SIGTERM. Les tests tournent en mode direct, dans
-un dossier temporaire, sans réseau.
+un dossier temporaire, sans réseau. Le test du pare-feu
+(`tests/firewall_test.sh`, lancé seulement en root) applique de vraies règles
+nftables dans deux espaces réseau isolés reliés par une paire veth. Il vérifie
+que le jeu et SSH passent, que RCON est bloqué, et que la restauration
+automatique fonctionne. Le réseau de la machine n'est pas touché.
 
 | Fichier | Rôle |
 |---|---|
 | `src/main.c` | ligne de commande |
 | `src/tui.c`, `src/ui.c` | interface ncurses (écrans, boîtes de dialogue) |
+| `src/firewall.c` | pare-feu nftables (partie utilisateur et partie root) |
 | `src/service.c` | systemd (unités, timers) et mode direct |
 | `src/rcon.c` | client RCON |
 | `src/server.c`, `src/install.c` | configuration et installation des serveurs |

@@ -6,15 +6,18 @@
  */
 #define _GNU_SOURCE
 #include <locale.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 #include "backup.h"
 #include "config.h"
 #include "download.h"
+#include "firewall.h"
 #include "i18n.h"
 #include "install.h"
 #include "java.h"
@@ -60,8 +63,8 @@ static int cmd_list(void)
 	if (!n)
 		printf("%s\n", _(M_NO_SERVER));
 	else
-		printf("%-16s %-8s %-10s %-6s %-12s %s\n", _(M_COL_NAME), _(M_COL_TYPE), _(M_COL_VERSION),
-		       _(M_COL_PORT), _(M_COL_STATE), _(M_COL_PLAYERS));
+		printf("%s %s %s %s %s %s\n", upad(_(M_COL_NAME), 16), upad(_(M_COL_TYPE), 8),
+		       upad(_(M_COL_VERSION), 10), upad(_(M_COL_PORT), 6), upad(_(M_COL_STATE), 12), _(M_COL_PLAYERS));
 	for (int i = 0; i < n; i++) {
 		SvcStatus st;
 		svc_status(&v[i], &st);
@@ -77,9 +80,12 @@ static int cmd_list(void)
 			free(resp);
 			rcon_close(&r);
 		}
-		printf("%-16s %-8s %-10s %-6d %-12s %s\n", v[i].name,
-		       !strcmp(v[i].type, "vanilla") ? "Vanilla" : !strcmp(v[i].type, "forge") ? "Forge" : _(M_TYPE_CUSTOM_SHORT), v[i].mc_version, v[i].port,
-		       state_name(st.state), players);
+		printf("%-16s %s %-10s %-6d %s %s\n", v[i].name,
+		       upad(!strcmp(v[i].type, "vanilla") ? "Vanilla"
+			    : !strcmp(v[i].type, "forge") ? "Forge"
+							  : _(M_TYPE_CUSTOM_SHORT),
+			    8),
+		       v[i].mc_version, v[i].port, upad(state_name(st.state), 12), players);
 	}
 	free(v);
 	return 0;
@@ -382,6 +388,122 @@ static int cmd_create(int argc, char **argv)
 	return 0;
 }
 
+/* ---------------- Pare-feu ---------------- */
+
+static void fw_print_rules(void)
+{
+	FwPorts want, have;
+	FwRule *rules;
+	int nr;
+	fw_desired(&want, &rules, &nr);
+	int configured = fw_applied(&have) == 0;
+	printf("%s\n", _(M_FW_CLI_OPEN));
+	for (int i = 0; i < nr; i++) {
+		int in = 0;
+		const int *hv = rules[i].udp ? have.udp : have.tcp;
+		int hn = rules[i].udp ? have.nudp : have.ntcp;
+		for (int k = 0; k < hn; k++)
+			if (hv[k] == rules[i].port)
+				in = 1;
+		printf("  %5d/%s  %s %s\n", rules[i].port, rules[i].udp ? "udp" : "tcp", upad(rules[i].what, 24),
+		       configured && !in ? _(M_FW_NEW) : "");
+	}
+	free(rules);
+}
+
+/* Confirmation non interactive, puis interactive si sudo demande un mot de passe. */
+static int fw_priv_cli(const char *sub)
+{
+	int rc = fw_priv(sub, NULL, 0);
+	if (rc == 1)
+		rc = fw_priv(sub, NULL, 1);
+	return rc;
+}
+
+static int fw_cli_apply(int yes)
+{
+	if (!fw_nft_available()) {
+		fprintf(stderr, "mcsm: %s\n", _(M_FW_NO_NFT));
+		return 1;
+	}
+	FwPorts p;
+	fw_desired(&p, NULL, NULL);
+	int rc = fw_priv("_apply", &p, 1);
+	if (rc != 0) {
+		fprintf(stderr, _(M_FW_APPLY_FAILED), rc);
+		fprintf(stderr, "\n");
+		return 1;
+	}
+	int ok = yes;
+	if (!yes) {
+		int t = fw_timeout();
+		printf(_(M_FW_CONFIRM_CLI), t - 2);
+		fflush(stdout);
+		struct pollfd pfd = {0, POLLIN, 0};
+		char line[64] = "";
+		/* On laisse 2 s de marge avant la restauration automatique. */
+		if (poll(&pfd, 1, (t - 2) * 1000) > 0 && fgets(line, sizeof(line), stdin))
+			ok = line[0] == 'o' || line[0] == 'O' || line[0] == 'y' || line[0] == 'Y';
+		else
+			printf("\n");
+	}
+	rc = fw_priv_cli(ok ? "_confirm" : "_rollback");
+	if (ok && rc == 3) {
+		printf("%s\n", _(M_FW_TOO_LATE));
+		return 1;
+	}
+	return ok && rc == 0 ? 0 : 1;
+}
+
+static int cmd_firewall(int argc, char **argv)
+{
+	const char *sub = argc > 0 ? argv[0] : "status";
+	if (!strcmp(sub, "status")) {
+		int st = fw_state();
+		const char *kv = i18n_lang() == LANG_FR ? "%s\u00a0: %s\n" : "%s: %s\n";
+		printf(kv, _(M_FIREWALL), st == 1 ? _(M_FW_ST_ACTIVE) : st == 0 ? _(M_FW_CLI_OUTDATED) : _(M_FW_CLI_OFF));
+		printf(kv, _(M_FW_LBL_ENGINE), fw_nft_available() ? "nftables (inet mcsm)" : _(M_FW_NO_NFT));
+		const char *o = fw_other_firewall();
+		if (o) {
+			printf(_(M_FW_OTHER), o);
+			printf("\n");
+		}
+		fw_print_rules();
+		if (st != 1)
+			printf("%s\n", _(M_FW_CLI_HINT_APPLY));
+		return st == 1 ? 0 : 3;
+	}
+	if (!strcmp(sub, "apply"))
+		return fw_cli_apply(argc > 1 && !strcmp(argv[1], "--yes"));
+	if (!strcmp(sub, "disable"))
+		return fw_priv("_disable", NULL, 1) == 0 ? 0 : 1;
+	if ((!strcmp(sub, "allow") || !strcmp(sub, "deny")) && argc > 1) {
+		char *end;
+		long port = strtol(argv[1], &end, 10);
+		int udp = !strcasecmp(end, "/udp");
+		if (port < 1 || port > 65535 || (*end && !udp && strcasecmp(end, "/tcp"))) {
+			fprintf(stderr, "mcsm: %s\n", _(M_FW_ERR_PORT));
+			return 2;
+		}
+		char *list = udp ? g_conf.fw_udp : g_conf.fw_tcp;
+		int v[FW_MAX_PORTS], n = 0;
+		fw_parse_list(list, v, &n, FW_MAX_PORTS);
+		FwPorts tmp = {0};
+		for (int k = 0; k < n; k++)
+			if (strcmp(sub, "deny") || v[k] != port)
+				fw_add(&tmp, v[k], 0);
+		if (!strcmp(sub, "allow"))
+			fw_add(&tmp, (int)port, 0);
+		fw_format_list(tmp.tcp, tmp.ntcp, list, sizeof(g_conf.fw_tcp));
+		config_save();
+		fw_print_rules();
+		printf("%s\n", _(M_FW_CLI_HINT_APPLY));
+		return 0;
+	}
+	usage();
+	return 2;
+}
+
 static int cmd_info(void)
 {
 	SysInfo si = {0};
@@ -390,24 +512,24 @@ static int cmd_info(void)
 	sysinfo_update(&si);
 	char a[32], b[32];
 	printf("mcsm %s\n", MCSM_VERSION);
-	printf("%-14s %s (%s)\n", _(M_LBL_HOST), si.hostname, si.os);
-	printf("%-14s %s\n", _(M_LBL_LOCAL_IP), si.local_ip);
+	printf("%s %s (%s)\n", upad(_(M_LBL_HOST), 14), si.hostname, si.os);
+	printf("%s %s\n", upad(_(M_LBL_LOCAL_IP), 14), si.local_ip);
 	public_ip_start();
 	const char *ip = NULL;
 	for (int i = 0; i < 50 && !(ip = public_ip_get()); i++)
 		usleep(100000);
-	printf("%-14s %s\n", _(M_LBL_PUBLIC_IP), ip ? ip : "?");
-	printf("%-14s %.1f%% (%d %s), %s %.2f %.2f %.2f\n", "CPU", si.cpu_pct, si.ncpu, _(M_CORES), _(M_LOAD),
+	printf("%s %s\n", upad(_(M_LBL_PUBLIC_IP), 14), ip ? ip : "?");
+	printf("%s %.1f%% (%d %s), %s %.2f %.2f %.2f\n", upad("CPU", 14), si.cpu_pct, si.ncpu, _(M_CORES), _(M_LOAD),
 	       si.load[0], si.load[1], si.load[2]);
 	fmt_bytes((si.mem_total_kb - si.mem_avail_kb) * 1024, a, sizeof(a));
 	fmt_bytes(si.mem_total_kb * 1024, b, sizeof(b));
-	printf("%-14s %s / %s\n", "RAM", a, b);
+	printf("%s %s / %s\n", upad("RAM", 14), a, b);
 	fmt_bytes(si.disk_total - si.disk_free, a, sizeof(a));
 	fmt_bytes(si.disk_total, b, sizeof(b));
-	printf("%-14s %s / %s (%s)\n", _(M_DISK), a, b, g_paths.home);
+	printf("%s %s / %s (%s)\n", upad(_(M_DISK), 14), a, b, g_paths.home);
 	fmt_duration(si.uptime_s, a, sizeof(a));
-	printf("%-14s %s\n", _(M_UPTIME), a);
-	printf("%-14s %s\n", _(M_LBL_BACKEND), svc_backend_name());
+	printf("%s %s\n", upad(_(M_UPTIME), 14), a);
+	printf("%s %s\n", upad(_(M_LBL_BACKEND), 14), svc_backend_name());
 	if (svc_use_systemd() && svc_linger() == 0)
 		printf("%s\n", _(M_NO_LINGER));
 	return 0;
@@ -441,6 +563,12 @@ int main(int argc, char **argv)
 		} else
 			break;
 	}
+	/* Partie root du pare-feu (lancée par mcsm via sudo) : ne touche pas à
+	 * la configuration de l'utilisateur root. */
+	if (i + 1 < argc && !strcmp(argv[i], "firewall") && argv[i + 1][0] == '_') {
+		i18n_set(lang);
+		return fw_root_main(argc - i - 1, argv + i + 1);
+	}
 	if (config_init() < 0)
 		return 1;
 	i18n_set(lang ? lang : g_conf.lang);
@@ -463,6 +591,8 @@ int main(int argc, char **argv)
 		return cmd_info();
 	if (!strcmp(cmd, "java"))
 		return cmd_java();
+	if (!strcmp(cmd, "firewall") || !strcmp(cmd, "fw"))
+		return cmd_firewall(argc - i - 1, argv + i + 1);
 	if (!a1) {
 		usage();
 		return 2;

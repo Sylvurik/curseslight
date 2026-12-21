@@ -56,6 +56,8 @@ int config_init(void)
 	g_conf.base_port = kv_get_int(&kv, "base_port", 25565);
 	g_conf.backup_keep = kv_get_int(&kv, "backup_keep", 5);
 	sstrcpy(g_conf.default_java, sizeof(g_conf.default_java), kv_get(&kv, "default_java", ""));
+	sstrcpy(g_conf.fw_tcp, sizeof(g_conf.fw_tcp), kv_get(&kv, "firewall_tcp", ""));
+	sstrcpy(g_conf.fw_udp, sizeof(g_conf.fw_udp), kv_get(&kv, "firewall_udp", ""));
 	kv_free(&kv);
 	if (!existed)
 		config_save();
@@ -75,6 +77,8 @@ int config_save(void)
 	kv_set_int(&kv, "base_port", g_conf.base_port);
 	kv_set_int(&kv, "backup_keep", g_conf.backup_keep);
 	kv_set(&kv, "default_java", g_conf.default_java);
+	kv_set(&kv, "firewall_tcp", g_conf.fw_tcp);
+	kv_set(&kv, "firewall_udp", g_conf.fw_udp);
 	int rc = kv_save(&kv, g_paths.conf);
 	kv_free(&kv);
 	return rc;

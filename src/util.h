@@ -31,6 +31,10 @@ int str_ends(const char *s, const char *suffix);
 size_t utf8_len(const char *s);
 /* Nombre d'octets correspondant aux n premiers caractères. */
 size_t utf8_bytes_for(const char *s, size_t nchars);
+/* Complète s avec des espaces jusqu'à width caractères (pas octets), pour
+ * aligner des colonnes contenant des accents. Tampon statique tournant
+ * (8 appels max dans une même expression). */
+const char *upad(const char *s, int width);
 
 int file_exists(const char *path);
 int dir_exists(const char *path);
