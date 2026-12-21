@@ -118,12 +118,24 @@ public class FakeServer {
         log("INFO", "Thread RCON Client " + s.getInetAddress() + " started");
         boolean authed = false;
         try (s; InputStream in = s.getInputStream(); OutputStream out = s.getOutputStream()) {
+            // Lecture identique au vrai serveur (RconClient) : un seul read() de
+            // 1460 octets au plus, et fermeture si ce bloc ne contient pas
+            // exactement UN paquet. La petite pause rend le problème
+            // déterministe si un client envoie deux paquets d'affilée.
+            byte[] buf = new byte[1460];
             while (running) {
-                int len = readInt(in);
-                int id = readInt(in);
-                int type = readInt(in);
-                byte[] body = in.readNBytes(len - 8);
-                String payload = new String(body, 0, Math.max(0, body.length - 2), StandardCharsets.UTF_8);
+                Thread.sleep(30);
+                int i = in.read(buf, 0, 1460);
+                if (i < 10) return;
+                ByteBuffer bb = ByteBuffer.wrap(buf, 0, i).order(ByteOrder.LITTLE_ENDIAN);
+                int len = bb.getInt();
+                if (len != i - 4) {
+                    log("WARN", "RCON: malformed packet (" + i + " bytes read, length " + len + "), closing");
+                    return;
+                }
+                int id = bb.getInt();
+                int type = bb.getInt();
+                String payload = new String(buf, 12, Math.max(0, i - 14), StandardCharsets.UTF_8);
                 if (type == 3) {
                     authed = payload.equals(props.getProperty("rcon.password"));
                     send(out, authed ? id : -1, 2, "");
@@ -140,7 +152,7 @@ public class FakeServer {
                     send(out, id, 0, "Unknown request " + Integer.toHexString(type));
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | InterruptedException e) {
         } finally {
             log("INFO", "Thread RCON Client " + s.getInetAddress() + " shutting down");
         }

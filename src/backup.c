@@ -92,6 +92,8 @@ static int create(const Server *s, const char *tag, int rotate, char *out_path, 
 			snprintf(err, errlen, "%s", _(M_ERR_BACKUP_RCON));
 			return -1;
 		}
+		/* save-all flush peut prendre du temps sur un gros monde. */
+		rcon_set_timeout(&r, 120000);
 		char *resp = NULL;
 		rcon_command(&r, "save-off", &resp);
 		free(resp);

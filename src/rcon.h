@@ -19,6 +19,8 @@ int rcon_connect(Rcon *r, const char *host, int port, const char *password, int 
  * retirés), à libérer. En cas d'erreur d'E/S, la connexion est fermée. */
 int rcon_command(Rcon *r, const char *cmd, char **resp);
 void rcon_close(Rcon *r);
+/* Change le délai d'attente des lectures (commandes lentes, ex. save-all). */
+void rcon_set_timeout(Rcon *r, int timeout_ms);
 
 /* Retire les codes de mise en forme Minecraft (§x) d'une chaîne, sur place. */
 void strip_mc_colors(char *s);

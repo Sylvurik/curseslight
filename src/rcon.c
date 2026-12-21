@@ -32,6 +32,9 @@
 #define RCON_RESP 0
 #define RCON_SENTINEL 100
 #define RCON_MAX_PAYLOAD 1446 /* limite des requêtes côté serveur */
+/* Taille à partir de laquelle une réponse a pu être découpée (4096 octets
+ * par paquet côté serveur, avec une marge pour l'UTF-8). */
+#define RCON_FRAGMENT_MIN 4000
 
 void rcon_init(Rcon *r)
 {
@@ -206,47 +209,83 @@ int rcon_connect(Rcon *r, const char *host, int port, const char *password, int 
 	return RCON_EAUTH;
 }
 
+static void append(char **out, size_t *n, size_t *cap, const char *s)
+{
+	size_t l = strlen(s);
+	if (*n + l + 1 > *cap) {
+		while (*n + l + 1 > *cap)
+			*cap *= 2;
+		*out = xrealloc(*out, *cap);
+	}
+	memcpy(*out + *n, s, l + 1);
+	*n += l;
+}
+
+/* Le serveur Minecraft lit au plus 1460 octets d'un coup et ferme la
+ * connexion si ce bloc ne contient pas exactement un paquet : on n'envoie
+ * donc jamais deux paquets d'affilée. Le marqueur de fin n'est envoyé
+ * qu'une fois la commande lue par le serveur (première réponse reçue), et
+ * seulement si la réponse peut être découpée (paquets de 4096 octets). */
 int rcon_command(Rcon *r, const char *cmd, char **resp)
 {
 	*resp = NULL;
 	if (r->fd < 0)
 		return RCON_ECONN;
 	int32_t id = r->next_id++;
-	int32_t sid = r->next_id++;
-	if (send_packet(r, id, RCON_CMD, cmd) < 0 || send_packet(r, sid, RCON_SENTINEL, "") < 0) {
+	if (send_packet(r, id, RCON_CMD, cmd) < 0) {
 		rcon_close(r);
 		return RCON_EIO;
 	}
 	size_t cap = 256, n = 0;
 	char *out = xmalloc(cap);
 	out[0] = '\0';
+	int32_t rid, rtype;
+	char *pl = NULL;
+	/* Première réponse à la commande. */
 	for (;;) {
-		int32_t rid, rtype;
-		char *pl = NULL;
-		if (recv_packet(r, &rid, &rtype, &pl) < 0) {
-			free(out);
-			rcon_close(r);
-			return RCON_EIO;
-		}
-		if (rid == sid) {
-			free(pl);
+		if (recv_packet(r, &rid, &rtype, &pl) < 0)
+			goto io_error;
+		if (rid == id)
 			break;
-		}
-		if (rid == id) {
-			size_t l = strlen(pl);
-			if (n + l + 1 > cap) {
-				while (n + l + 1 > cap)
-					cap *= 2;
-				out = xrealloc(out, cap);
+		free(pl); /* réponse à une requête précédente : ignorée */
+	}
+	size_t first = strlen(pl);
+	append(&out, &n, &cap, pl);
+	free(pl);
+	if (first >= RCON_FRAGMENT_MIN) {
+		/* Réponse peut-être découpée : le serveur enverra la réponse au
+		 * marqueur après toutes les parties restantes. */
+		int32_t sid = r->next_id++;
+		if (send_packet(r, sid, RCON_SENTINEL, "") < 0)
+			goto io_error;
+		for (;;) {
+			if (recv_packet(r, &rid, &rtype, &pl) < 0)
+				goto io_error;
+			if (rid == sid) {
+				free(pl);
+				break;
 			}
-			memcpy(out + n, pl, l + 1);
-			n += l;
+			if (rid == id)
+				append(&out, &n, &cap, pl);
+			free(pl);
 		}
-		free(pl);
 	}
 	strip_mc_colors(out);
 	*resp = out;
 	return RCON_OK;
+io_error:
+	free(out);
+	rcon_close(r);
+	return RCON_EIO;
+}
+
+void rcon_set_timeout(Rcon *r, int timeout_ms)
+{
+	if (r->fd < 0)
+		return;
+	struct timeval tv = {timeout_ms / 1000, (timeout_ms % 1000) * 1000};
+	setsockopt(r->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+	setsockopt(r->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 }
 
 void strip_mc_colors(char *s)
