@@ -1,4 +1,5 @@
 build/
+curseslight
 mcsm
 tests/build/
 *.o
