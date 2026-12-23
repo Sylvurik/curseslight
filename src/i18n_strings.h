@@ -49,6 +49,7 @@ MSG(M_ST_STOPPED, "arrêté", "stopped")
 MSG(M_ST_RCON_REFUSED, "RCON refusé", "RCON denied")
 
 /* ---- Tableau de bord ---- */
+MSG(M_TAGLINE, "la lumière légère des serveurs maudits", "the light lantern of cursed servers")
 MSG(M_INFORMATIONS, "Informations", "Information")
 MSG(M_PERFORMANCE, "Performance", "Performance")
 MSG(M_SERVERS, "Serveurs Minecraft", "Minecraft servers")

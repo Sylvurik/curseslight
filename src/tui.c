@@ -2504,68 +2504,89 @@ static void draw_dashboard(int sel, int *top)
 		iw = 34;
 	int pw = COLS - iw;
 
+	/* ---- Bannière (si le terminal est assez grand) ---- */
+	static const char *banner[4][2] = {
+		{"  ___ _   _ ___  ___ ___ ___ ", "_    ___ ___ _  _ _____"},
+		{" / __| | | | _ \\/ __| __/ __|", " |  |_ _/ __| || |_   _|"},
+		{"| (__| |_| |   /\\__ \\ _|\\__ \\", " |__ | | (_ | __ | | |"},
+		{" \\___|\\___/|_|_\\|___/___|___/", "____|___\\___|_||_| |_|"},
+	};
+	int oy = 0;
+	if (LINES >= 30 && COLS >= 60) {
+		oy = 4;
+		for (int i = 0; i < 4; i++) {
+			ui_text(i, 1, 29, COLOR_PAIR(CP_MAGENTA) | A_BOLD, banner[i][0], 0);
+			ui_text(i, 30, 24, A_WARN, banner[i][1], 0);
+		}
+		if (COLS >= 90) {
+			char tag[160];
+			snprintf(tag, sizeof(tag), "v%s  %s", CSL_VERSION, _(M_TAGLINE));
+			ui_text(3, 57, COLS - 58, A_DIMC, tag, 0);
+		}
+	}
+
 	/* ---- Informations ---- */
-	ui_box(0, 0, th, iw, _(M_INFORMATIONS), A_DIMC);
+	ui_box(oy, 0, th, iw, _(M_INFORMATIONS), A_DIMC);
 	int lw = 14, vw = iw - lw - 3;
 	int online = 0;
 	for (int i = 0; i < g_nsv; i++)
 		if (svc_is_active(g_sv[i].st.state))
 			online++;
-	ui_textf(1, 2, iw - 4, A_TITLE, "curseslight %s", CSL_VERSION);
-	ui_text(2, 2, lw, A_DIMC, _(M_LBL_HOST), 0);
-	ui_text(2, 2 + lw, vw, 0, g_si.hostname, 0);
-	ui_text(3, 2, lw, A_DIMC, _(M_LBL_LOCAL_IP), 0);
-	ui_text(3, 2 + lw, vw, 0, g_si.local_ip[0] ? g_si.local_ip : "-", 0);
-	ui_text(4, 2, lw, A_DIMC, _(M_LBL_PUBLIC_IP), 0);
+	ui_textf(oy + 1, 2, iw - 4, A_TITLE, "curseslight %s", CSL_VERSION);
+	ui_text(oy + 2, 2, lw, A_DIMC, _(M_LBL_HOST), 0);
+	ui_text(oy + 2, 2 + lw, vw, 0, g_si.hostname, 0);
+	ui_text(oy + 3, 2, lw, A_DIMC, _(M_LBL_LOCAL_IP), 0);
+	ui_text(oy + 3, 2 + lw, vw, 0, g_si.local_ip[0] ? g_si.local_ip : "-", 0);
+	ui_text(oy + 4, 2, lw, A_DIMC, _(M_LBL_PUBLIC_IP), 0);
 	const char *pip = public_ip_get();
-	ui_text(4, 2 + lw, vw, pip ? A_OK : A_DIMC, pip ? pip : "...", 0);
-	ui_text(5, 2, lw, A_DIMC, _(M_LBL_BACKEND), 0);
+	ui_text(oy + 4, 2 + lw, vw, pip ? A_OK : A_DIMC, pip ? pip : "...", 0);
+	ui_text(oy + 5, 2, lw, A_DIMC, _(M_LBL_BACKEND), 0);
 	if (svc_use_systemd() && g_linger == 0)
-		ui_textf(5, 2 + lw, vw, A_WARN, "systemd (%s)", _(M_NO_LINGER_SHORT));
+		ui_textf(oy + 5, 2 + lw, vw, A_WARN, "systemd (%s)", _(M_NO_LINGER_SHORT));
 	else
-		ui_text(5, 2 + lw, vw, svc_use_systemd() ? 0 : A_WARN, svc_backend_name(), 0);
-	ui_text(6, 2, lw, A_DIMC, _(M_LBL_SERVERS), 0);
-	ui_textf(6, 2 + lw, vw, online ? A_OK : 0, _(M_SERVERS_ONLINE), online, g_nsv);
-	ui_text(7, 2, lw, A_DIMC, _(M_FIREWALL), 0);
-	ui_text(7, 2 + lw, vw, g_fw_state == 1 ? A_OK : A_WARN,
+		ui_text(oy + 5, 2 + lw, vw, svc_use_systemd() ? 0 : A_WARN, svc_backend_name(), 0);
+	ui_text(oy + 6, 2, lw, A_DIMC, _(M_LBL_SERVERS), 0);
+	ui_textf(oy + 6, 2 + lw, vw, online ? A_OK : 0, _(M_SERVERS_ONLINE), online, g_nsv);
+	ui_text(oy + 7, 2, lw, A_DIMC, _(M_FIREWALL), 0);
+	ui_text(oy + 7, 2 + lw, vw, g_fw_state == 1 ? A_OK : A_WARN,
 		g_fw_state == 1 ? _(M_FW_SHORT_ON) : g_fw_state == 0 ? _(M_FW_SHORT_OUTDATED) : _(M_FW_SHORT_OFF), 0);
 
 	/* ---- Performance ---- */
-	ui_box(0, iw, th, pw, _(M_PERFORMANCE), A_DIMC);
+	ui_box(oy, iw, th, pw, _(M_PERFORMANCE), A_DIMC);
 	int bx = iw + 10, bw = pw - 10 - 24;
 	if (bw < 10)
 		bw = 10;
 	char a[32], b[32];
-	ui_text(1, iw + 2, 8, A_DIMC, "CPU", 0);
-	ui_bar(1, bx, bw, g_si.cpu_pct / 100.0);
-	ui_textf(1, bx + bw + 1, 22, 0, "%5.1f%% (%d %s)", g_si.cpu_pct, g_si.ncpu, _(M_CORES));
+	ui_text(oy + 1, iw + 2, 8, A_DIMC, "CPU", 0);
+	ui_bar(oy + 1, bx, bw, g_si.cpu_pct / 100.0);
+	ui_textf(oy + 1, bx + bw + 1, 22, 0, "%5.1f%% (%d %s)", g_si.cpu_pct, g_si.ncpu, _(M_CORES));
 	long long used = g_si.mem_total_kb - g_si.mem_avail_kb;
-	ui_text(2, iw + 2, 8, A_DIMC, "RAM", 0);
-	ui_bar(2, bx, bw, g_si.mem_total_kb ? (double)used / (double)g_si.mem_total_kb : 0);
+	ui_text(oy + 2, iw + 2, 8, A_DIMC, "RAM", 0);
+	ui_bar(oy + 2, bx, bw, g_si.mem_total_kb ? (double)used / (double)g_si.mem_total_kb : 0);
 	fmt_bytes(used * 1024, a, sizeof(a));
 	fmt_bytes(g_si.mem_total_kb * 1024, b, sizeof(b));
-	ui_textf(2, bx + bw + 1, 22, 0, "%s / %s", a, b);
-	ui_text(3, iw + 2, 8, A_DIMC, _(M_DISK), 0);
+	ui_textf(oy + 2, bx + bw + 1, 22, 0, "%s / %s", a, b);
+	ui_text(oy + 3, iw + 2, 8, A_DIMC, _(M_DISK), 0);
 	long long du = g_si.disk_total - g_si.disk_free;
-	ui_bar(3, bx, bw, g_si.disk_total ? (double)du / (double)g_si.disk_total : 0);
+	ui_bar(oy + 3, bx, bw, g_si.disk_total ? (double)du / (double)g_si.disk_total : 0);
 	fmt_bytes(du, a, sizeof(a));
 	fmt_bytes(g_si.disk_total, b, sizeof(b));
-	ui_textf(3, bx + bw + 1, 22, 0, "%s / %s", a, b);
-	ui_text(4, iw + 2, 8, A_DIMC, "Swap", 0);
+	ui_textf(oy + 3, bx + bw + 1, 22, 0, "%s / %s", a, b);
+	ui_text(oy + 4, iw + 2, 8, A_DIMC, "Swap", 0);
 	long long su = g_si.swap_total_kb - g_si.swap_free_kb;
-	ui_bar(4, bx, bw, g_si.swap_total_kb ? (double)su / (double)g_si.swap_total_kb : 0);
+	ui_bar(oy + 4, bx, bw, g_si.swap_total_kb ? (double)su / (double)g_si.swap_total_kb : 0);
 	fmt_bytes(su * 1024, a, sizeof(a));
 	fmt_bytes(g_si.swap_total_kb * 1024, b, sizeof(b));
-	ui_textf(4, bx + bw + 1, 22, 0, "%s / %s", a, b);
+	ui_textf(oy + 4, bx + bw + 1, 22, 0, "%s / %s", a, b);
 	char up[32];
 	fmt_duration(g_si.uptime_s, up, sizeof(up));
-	ui_textf(5, iw + 2, pw - 4, 0, "%s %.2f %.2f %.2f    %s %s", _(M_LOAD), g_si.load[0], g_si.load[1],
+	ui_textf(oy + 5, iw + 2, pw - 4, 0, "%s %.2f %.2f %.2f    %s %s", _(M_LOAD), g_si.load[0], g_si.load[1],
 		 g_si.load[2], _(M_UPTIME), up);
-	ui_text(6, iw + 2, pw - 4, A_DIMC, g_si.os, 0);
+	ui_text(oy + 6, iw + 2, pw - 4, A_DIMC, g_si.os, 0);
 
 	/* ---- Serveurs ---- */
-	int sh = LINES - 2 - th;
-	ui_box(th, 0, sh, COLS, _(M_SERVERS), A_DIMC);
+	int sh = LINES - 2 - th - oy;
+	ui_box(oy + th, 0, sh, COLS, _(M_SERVERS), A_DIMC);
 	int show_cpu = COLS >= 92, show_up = COLS >= 102;
 	char hdr[512];
 	snprintf(hdr, sizeof(hdr), "  %s %s %s %s %s %s %s", upad(_(M_COL_NAME), 16), upad(_(M_COL_TYPE), 8),
@@ -2577,7 +2598,7 @@ static void draw_dashboard(int sel, int *top)
 		strcat(hdr, " ");
 		strcat(hdr, _(M_COL_UPTIME));
 	}
-	ui_text(th + 1, 1, COLS - 2, A_TITLE, hdr, 0);
+	ui_text(oy + th + 1, 1, COLS - 2, A_TITLE, hdr, 0);
 	int lh = sh - 3;
 	if (sel < *top)
 		*top = sel;
@@ -2585,7 +2606,7 @@ static void draw_dashboard(int sel, int *top)
 		*top = sel - lh + 1;
 	for (int i = 0; i < lh && *top + i < g_nsv; i++) {
 		SV *sv = &g_sv[*top + i];
-		int y = th + 2 + i;
+		int y = oy + th + 2 + i;
 		int is_sel = *top + i == sel;
 		int x = 1;
 		if (is_sel) {
@@ -2633,7 +2654,7 @@ static void draw_dashboard(int sel, int *top)
 		}
 	}
 	if (g_nsv == 0)
-		ui_text(th + 3, 4, COLS - 8, A_WARN, _(M_NO_SERVER), 0);
+		ui_text(oy + th + 3, 4, COLS - 8, A_WARN, _(M_NO_SERVER), 0);
 	ui_draw_flash();
 	ui_hints(_(M_HINT_DASHBOARD));
 }
