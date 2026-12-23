@@ -2518,11 +2518,6 @@ static void draw_dashboard(int sel, int *top)
 			ui_text(i, 1, 29, COLOR_PAIR(CP_MAGENTA) | A_BOLD, banner[i][0], 0);
 			ui_text(i, 30, 24, A_WARN, banner[i][1], 0);
 		}
-		if (COLS >= 90) {
-			char tag[160];
-			snprintf(tag, sizeof(tag), "v%s  %s", CSL_VERSION, _(M_TAGLINE));
-			ui_text(3, 57, COLS - 58, A_DIMC, tag, 0);
-		}
 	}
 
 	/* ---- Informations ---- */
