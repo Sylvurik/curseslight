@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * rcon.h : client du protocole RCON de Minecraft.
  */
-#ifndef MCSM_RCON_H
-#define MCSM_RCON_H
+#ifndef CSL_RCON_H
+#define CSL_RCON_H
 
 typedef struct {
 	int fd;

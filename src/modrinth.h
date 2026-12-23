@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * modrinth.h : client de l'API Modrinth (https://docs.modrinth.com/api/).
  */
-#ifndef MCSM_MODRINTH_H
-#define MCSM_MODRINTH_H
+#ifndef CSL_MODRINTH_H
+#define CSL_MODRINTH_H
 
 #include <stddef.h>
 

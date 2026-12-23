@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * players.c : joueurs connectés, whitelist, opérateurs, bannis.
  */
 #define _GNU_SOURCE

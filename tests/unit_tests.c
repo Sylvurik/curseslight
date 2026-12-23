@@ -1,4 +1,4 @@
-/* Tests unitaires de mcsm (fonctions sans réseau ni interface). */
+/* Tests unitaires de curseslight (fonctions sans réseau ni interface). */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,9 +44,9 @@ static void touch(const char *dir, const char *rel)
 int main(void)
 {
 	setlocale(LC_ALL, "C.UTF-8");
-	char tmpl[] = "/tmp/mcsm-unit-XXXXXX";
+	char tmpl[] = "/tmp/curseslight-unit-XXXXXX";
 	char *home = mkdtemp(tmpl);
-	setenv("MCSM_HOME", home, 1);
+	setenv("CURSESLIGHT_HOME", home, 1);
 	config_init();
 	i18n_set("fr");
 
@@ -112,7 +112,7 @@ int main(void)
 	sstrcpy(s.launch, sizeof(s.launch), "args:libraries/net/minecraftforge/forge/1.20.1-47.3.0/unix_args.txt");
 	touch(s.dir, "user_jvm_args.txt");
 	CHECK(server_write_start_script(&s) == 0);
-	snprintf(p, sizeof(p), "%s/mcsm-start.sh", s.dir);
+	snprintf(p, sizeof(p), "%s/curseslight-start.sh", s.dir);
 	char *sc = read_file(p, NULL);
 	CHECK(sc && strstr(sc, "exec '/opt/my java/bin/java' -Xms2048M -Xmx4096M"));
 	CHECK(sc && strstr(sc, "@user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.1-47.3.0/unix_args.txt nogui"));
@@ -137,7 +137,7 @@ int main(void)
 	CHECK(pr && strstr(pr, "rcon.port=35570\n") && strstr(pr, "rcon.password=secret\n"));
 	free(pr);
 
-	/* --- sauvegarde / rechargement de mcsm.conf --- */
+	/* --- sauvegarde / rechargement de curseslight.conf --- */
 	s.autorestart = 0;
 	sstrcpy(s.backup_schedule, sizeof(s.backup_schedule), "daily");
 	CHECK(server_save(&s) == 0);
@@ -162,15 +162,15 @@ int main(void)
 	fw_add(&fq, 19132, 1);
 	CHECK(fw_equal(&fp, &fq));
 	char *rs = fw_ruleset(&fp);
-	CHECK(str_starts(rs, "# mcsm-firewall tcp=22,25566 udp=19132\n"));
+	CHECK(str_starts(rs, "# curseslight-firewall tcp=22,25566 udp=19132\n"));
 	CHECK(strstr(rs, "policy drop;") && strstr(rs, "tcp dport { 22,25566 } accept"));
 	CHECK(strstr(rs, "udp dport { 19132 } accept") && strstr(rs, "ct state established,related accept"));
-	CHECK(strstr(rs, "delete table inet mcsm\ntable inet mcsm {"));
+	CHECK(strstr(rs, "delete table inet curseslight\ntable inet curseslight {"));
 	free(rs);
 	snprintf(p, sizeof(p), "%s/sshd_config", home);
 	const char *sshd = "# Port 9999\n  Port 2222\nPort\t2223\nPasswordAuthentication no\n";
 	write_file(p, sshd, strlen(sshd), 0644);
-	setenv("MCSM_SSHD_CONFIG", p, 1);
+	setenv("CSL_SSHD_CONFIG", p, 1);
 	unsetenv("SSH_CONNECTION");
 	FwPorts sp = {0};
 	fw_ssh_ports(&sp);
@@ -179,7 +179,7 @@ int main(void)
 	memset(&sp, 0, sizeof(sp));
 	fw_ssh_ports(&sp);
 	CHECK(sp.ntcp == 3 && sp.tcp[0] == 2200);
-	setenv("MCSM_SSHD_CONFIG", "/nonexistent", 1);
+	setenv("CSL_SSHD_CONFIG", "/nonexistent", 1);
 	unsetenv("SSH_CONNECTION");
 	memset(&sp, 0, sizeof(sp));
 	fw_ssh_ports(&sp);

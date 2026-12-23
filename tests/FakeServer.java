@@ -1,4 +1,4 @@
-// Faux serveur Minecraft pour tester mcsm sans télécharger le vrai serveur.
+// Faux serveur Minecraft pour tester curseslight sans télécharger le vrai serveur.
 // Imite : server.properties, logs/latest.log, dossier du monde, port du jeu,
 // RCON (login, commandes, réponses découpées), whitelist/ops/bans en JSON,
 // arrêt propre sur "stop" (code 0) ou SIGTERM (code 143).

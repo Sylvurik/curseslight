@@ -1,9 +1,9 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * zip.h : lecture et écriture d'archives zip (modpacks .mrpack, server packs,
  *         métadonnées des .jar de mods). Zip64 non géré.
  */
-#ifndef MCSM_ZIP_H
-#define MCSM_ZIP_H
+#ifndef CSL_ZIP_H
+#define CSL_ZIP_H
 
 #include <stddef.h>
 #include <stdint.h>

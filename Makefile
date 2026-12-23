@@ -1,6 +1,6 @@
-# mcsm - Minecraft Server Manager
+# curseslight - gestionnaire de serveurs Minecraft en terminal (ncurses)
 #
-#   make                  compile ./mcsm
+#   make                  compile ./curseslight
 #   make install          installe dans /usr/local/bin (PREFIX=... pour changer)
 #   make install-user     installe dans ~/.local/bin (sans sudo)
 #   make test             tests automatiques (faux serveur Minecraft en Java)
@@ -22,9 +22,9 @@ SRC := $(wildcard src/*.c) third_party/cJSON.c
 OBJ := $(patsubst %.c,build/%.o,$(SRC))
 DEP := $(OBJ:.o=.d)
 
-all: mcsm
+all: curseslight
 
-mcsm: $(OBJ)
+curseslight: $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(NCURSES_LIBS) $(CURL_LIBS) $(ZLIB_LIBS) -lpthread
 
 build/%.o: %.c
@@ -34,16 +34,23 @@ build/%.o: %.c
 # cJSON est du code tiers : pas d'avertissements supplémentaires
 build/third_party/cJSON.o: CFLAGS += -w
 
-install: mcsm
-	install -d $(DESTDIR)$(PREFIX)/bin
-	install -m 755 mcsm $(DESTDIR)$(PREFIX)/bin/mcsm
+# Installe aussi l'alias court « csl ». Une ancienne commande « mcsm »
+# (ancien nom) est remplacée par un lien vers curseslight.
+define install_to
+	install -d $(1)
+	install -m 755 curseslight $(1)/curseslight
+	ln -sf curseslight $(1)/csl
+	if [ -e $(1)/mcsm ] || [ -L $(1)/mcsm ]; then ln -sf curseslight $(1)/mcsm; fi
+endef
 
-install-user: mcsm
-	install -d $(HOME)/.local/bin
-	install -m 755 mcsm $(HOME)/.local/bin/mcsm
+install: curseslight
+	$(call install_to,$(DESTDIR)$(PREFIX)/bin)
+
+install-user: curseslight
+	$(call install_to,$(HOME)/.local/bin)
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/mcsm
+	rm -f $(DESTDIR)$(PREFIX)/bin/curseslight $(DESTDIR)$(PREFIX)/bin/csl
 
 LIB_OBJ := $(filter-out build/src/main.o build/src/tui.o build/src/ui.o,$(OBJ))
 
@@ -51,17 +58,18 @@ tests/build/unit_tests: tests/unit_tests.c $(LIB_OBJ)
 	@mkdir -p tests/build
 	$(CC) $(CFLAGS) $(NCURSES_CFLAGS) $(CURL_CFLAGS) -o $@ $< $(LIB_OBJ) $(CURL_LIBS) $(ZLIB_LIBS) -lpthread
 
-test: mcsm tests/build/unit_tests
+test: curseslight tests/build/unit_tests
 	./tests/build/unit_tests
 	./tests/run_tests.sh
 	./tests/firewall_test.sh
+	./tests/migration_test.sh
 
 # Tests avec les vrais services (Internet, Java 21, quelques Go de RAM)
-test-network: mcsm
+test-network: curseslight
 	./tests/network_test.sh
 
 clean:
-	rm -rf build mcsm tests/build
+	rm -rf build curseslight tests/build
 
 .PHONY: all install install-user uninstall test test-network clean
 

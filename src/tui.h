@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * tui.h : interface ncurses.
  */
-#ifndef MCSM_TUI_H
-#define MCSM_TUI_H
+#ifndef CSL_TUI_H
+#define CSL_TUI_H
 
 /* Lance l'interface. Si console_for n'est pas NULL, ouvre directement la
  * console de ce serveur. */

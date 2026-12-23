@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * i18n_strings.h : tous les textes de l'interface.
  *   MSG(identifiant, "français", "english")
  * Les deux traductions doivent avoir les mêmes %s / %d, dans le même ordre.
@@ -74,15 +74,15 @@ MSG(M_NO_SERVER, "Aucun serveur. Appuyez sur n pour en créer un.", "No server y
 MSG(M_HINT_DASHBOARD,
     "Entrée:ouvrir|n:nouveau|?:aide|q:quitter|s:démarrer|x:arrêter|r:redémarrer|c:console|p:joueurs|b:sauvegardes|f:pare-feu|j:Java|l:English",
     "Enter:open|n:new|?:help|q:quit|s:start|x:stop|r:restart|c:console|p:players|b:backups|f:firewall|j:Java|l:Français")
-MSG(M_EXIT_RUNNING, "%d serveur(s) toujours en marche en arrière-plan. Relancez mcsm pour reprendre la main.\n",
-    "%d server(s) still running in the background. Run mcsm again to take back control.\n")
+MSG(M_EXIT_RUNNING, "%d serveur(s) toujours en marche en arrière-plan. Relancez curseslight pour reprendre la main.\n",
+    "%d server(s) still running in the background. Run curseslight again to take back control.\n")
 MSG(M_HELP, "Aide", "Help")
 MSG(M_HELP_TEXT,
     "Tableau de bord : n nouveau serveur, Entrée détail, s/x/r démarrer/arrêter/redémarrer, c console, p joueurs, b sauvegardes, f pare-feu, j versions de Java, l langue, q quitter.\n"
     "\n"
     "Serveurs moddés (Forge, NeoForge, Fabric) : dans le détail d'un serveur, m ouvre les mods (recherche sur Modrinth, mises à jour, export d'un modpack pour les joueurs).\n"
     "\n"
-    "Les serveurs tournent en arrière-plan : quitter mcsm ne les arrête pas. Relancez mcsm (ou mcsm console <nom>) pour reprendre la main.\n"
+    "Les serveurs tournent en arrière-plan : quitter curseslight ne les arrête pas. Relancez curseslight (ou curseslight console <nom>) pour reprendre la main.\n"
     "\n"
     "Console : tapez une commande Minecraft (sans /), Entrée pour l'envoyer via RCON. ↑↓ historique, PgPréc/PgSuiv défiler, F2 joueurs, F5/F6/F7 démarrer/arrêter/redémarrer.\n"
     "\n"
@@ -93,7 +93,7 @@ MSG(M_HELP_TEXT,
     "\n"
     "Modded servers (Forge, NeoForge, Fabric): in a server's details, m opens the mods (Modrinth search, updates, modpack export for players).\n"
     "\n"
-    "Servers run in the background: quitting mcsm does not stop them. Run mcsm again (or mcsm console <name>) to take back control.\n"
+    "Servers run in the background: quitting curseslight does not stop them. Run curseslight again (or curseslight console <name>) to take back control.\n"
     "\n"
     "Console: type a Minecraft command (without /), Enter sends it through RCON. Up/Down history, PgUp/PgDn scroll, F2 players, F5/F6/F7 start/stop/restart.\n"
     "\n"
@@ -113,8 +113,8 @@ MSG(M_CONFIRM_STOP_PLAYERS, "%d joueur(s) connecté(s). Arrêter quand même ?"
 MSG(M_MUST_RUN, "Le serveur doit être démarré.", "The server must be running.")
 MSG(M_RCON_UNAVAILABLE, "RCON indisponible (serveur arrêté ou encore en démarrage).",
     "RCON unavailable (server stopped or still starting).")
-MSG(M_RCON_AUTH, "RCON : mot de passe refusé. Redémarrez le serveur depuis mcsm pour resynchroniser server.properties.",
-    "RCON: password rejected. Restart the server from mcsm to resync server.properties.")
+MSG(M_RCON_AUTH, "RCON : mot de passe refusé. Redémarrez le serveur depuis curseslight pour resynchroniser server.properties.",
+    "RCON: password rejected. Restart the server from curseslight to resync server.properties.")
 MSG(M_ERR_UNKNOWN_SERVER, "serveur inconnu", "unknown server")
 
 /* ---- Détail d'un serveur ---- */
@@ -217,8 +217,8 @@ MSG(M_PROPS_INFO, "Entrée : modifier (true/false bascule). Les changements s'a
 MSG(M_PROPS_EMPTY, "Fichier vide : démarrez le serveur une fois pour le remplir.",
     "Empty file: start the server once to fill it.")
 MSG(M_HINT_PROPS, "↑↓:choisir|Entrée:modifier|Échap:retour", "↑↓:select|Enter:edit|Esc:back")
-MSG(M_PROP_PROTECTED, "Ce réglage est géré par mcsm (port et RCON). Changez le port dans Paramètres.",
-    "This setting is managed by mcsm (port and RCON). Change the port in Settings.")
+MSG(M_PROP_PROTECTED, "Ce réglage est géré par curseslight (port et RCON). Changez le port dans Paramètres.",
+    "This setting is managed by curseslight (port and RCON). Change the port in Settings.")
 MSG(M_ASK_PROP_VALUE, "Nouvelle valeur pour %s :", "New value for %s:")
 MSG(M_PROP_SAVED, "%s = %s (redémarrage nécessaire)", "%s = %s (restart required)")
 
@@ -243,8 +243,8 @@ MSG(M_ASK_PORT,
     "Game port (TCP). The RCON port will be this port + 10000. Host in DMZ: no port forwarding needed on the router.")
 MSG(M_ASK_BACKUP_KEEP, "Nombre de sauvegardes à conserver :", "Number of backups to keep:")
 MSG(M_ERR_RANGE, "Valeur attendue entre %d et %d.", "Expected a value between %d and %d.")
-MSG(M_ERR_PORT_TAKEN, "Le port %d ou %d est déjà utilisé par un autre serveur mcsm.",
-    "Port %d or %d is already used by another mcsm server.")
+MSG(M_ERR_PORT_TAKEN, "Le port %d ou %d est déjà utilisé par un autre serveur curseslight.",
+    "Port %d or %d is already used by another curseslight server.")
 MSG(M_WARN_PORT_BUSY, "Le port %d ou %d semble occupé par un autre programme. Continuer quand même ?",
     "Port %d or %d seems used by another program. Continue anyway?")
 
@@ -271,8 +271,8 @@ MSG(M_JAVA_DEFAULT_SET, "Java par défaut : %s", "Default Java: %s")
 MSG(M_JAVA_DOWNLOAD, "Télécharger Java (Eclipse Temurin)", "Download Java (Eclipse Temurin)")
 MSG(M_JAVA_INSTALLED, "Java installé : %s", "Java installed: %s")
 MSG(M_JAVA_CHOOSE, "Choisir Java (Java %d requis)", "Choose Java (Java %d required)")
-MSG(M_JAVA_DOWNLOAD_ITEM, "> Télécharger Java %d (Eclipse Temurin, dans ~/.mcsm/java)",
-    "> Download Java %d (Eclipse Temurin, into ~/.mcsm/java)")
+MSG(M_JAVA_DOWNLOAD_ITEM, "> Télécharger Java %d (Eclipse Temurin, dans ~/.curseslight/java)",
+    "> Download Java %d (Eclipse Temurin, into ~/.curseslight/java)")
 MSG(M_JAVA_ENTER_PATH, "> Saisir le chemin d'un exécutable java...", "> Enter the path of a java executable...")
 MSG(M_ASK_JAVA_PATH, "Chemin complet de l'exécutable java :", "Full path of the java executable:")
 MSG(M_JAVA_INVALID, "Ce fichier n'est pas un exécutable Java valide.", "This is not a valid Java executable.")
@@ -344,8 +344,8 @@ MSG(M_FW_ST_ACTIVE, "actif et à jour", "active and up to date")
 MSG(M_FW_ST_OUTDATED, "actif, mais les règles ne correspondent plus aux serveurs : appuyez sur a pour mettre à jour",
     "active, but the rules no longer match the servers: press a to update")
 MSG(M_FW_ST_NONE, "non configuré : appuyez sur a pour l'activer", "not set up: press a to enable it")
-MSG(M_FW_ENGINE, "nftables, table dédiée « inet mcsm » (rechargée au démarrage par mcsm-firewall.service)",
-    "nftables, dedicated table \"inet mcsm\" (reloaded at boot by mcsm-firewall.service)")
+MSG(M_FW_ENGINE, "nftables, table dédiée « inet curseslight » (rechargée au démarrage par curseslight-firewall.service)",
+    "nftables, dedicated table \"inet curseslight\" (reloaded at boot by curseslight-firewall.service)")
 MSG(M_FW_NO_NFT, "nftables est absent. Installez-le : sudo apt install nftables",
     "nftables is missing. Install it: sudo apt install nftables")
 MSG(M_FW_OTHER, "%s est aussi actif : les deux pare-feu s'appliquent, un port doit être ouvert dans les deux.",
@@ -365,9 +365,9 @@ MSG(M_FW_PORT_ADDED, "Port %d/%s ajouté : appuyez sur a pour l'appliquer.", "P
 MSG(M_FW_PORT_REMOVED, "Port %d/%s retiré : appuyez sur a pour l'appliquer.", "Port %d/%s removed: press a to apply.")
 MSG(M_FW_ONLY_MANUAL, "Seuls les ports ajoutés à la main peuvent être retirés ici.",
     "Only manually added ports can be removed here.")
-MSG(M_FW_SUDO_INTRO, "mcsm : modification du pare-feu (droits administrateur nécessaires, mot de passe sudo).",
-    "mcsm: changing the firewall (administrator rights needed, sudo password).")
-MSG(M_PRESS_ENTER, "Appuyez sur Entrée pour revenir à mcsm.", "Press Enter to go back to mcsm.")
+MSG(M_FW_SUDO_INTRO, "curseslight : modification du pare-feu (droits administrateur nécessaires, mot de passe sudo).",
+    "curseslight: changing the firewall (administrator rights needed, sudo password).")
+MSG(M_PRESS_ENTER, "Appuyez sur Entrée pour revenir à curseslight.", "Press Enter to go back to curseslight.")
 MSG(M_FW_APPLY_FAILED, "Échec de la modification du pare-feu (code %d).", "Failed to change the firewall (code %d).")
 MSG(M_FW_CONFIRM_TUI,
     "Nouvelles règles appliquées.\n\nPour vérifier, ouvrez une NOUVELLE connexion SSH vers la machine (la connexion actuelle reste ouverte quoi qu'il arrive).\n\nTout fonctionne ? Sans réponse, les anciennes règles seront restaurées dans %d s.",
@@ -375,18 +375,18 @@ MSG(M_FW_CONFIRM_TUI,
 MSG(M_FW_PROPOSE, "Les ports des serveurs ont changé. Mettre à jour le pare-feu maintenant ? (mot de passe sudo)",
     "Server ports changed. Update the firewall now? (sudo password)")
 MSG(M_FW_CONFIRM_DISABLE,
-    "Désactiver le pare-feu mcsm ? Tous les ports de la machine redeviendront accessibles depuis Internet (DMZ).",
-    "Disable the mcsm firewall? All ports of the machine will be reachable from the Internet again (DMZ).")
+    "Désactiver le pare-feu curseslight ? Tous les ports de la machine redeviendront accessibles depuis Internet (DMZ).",
+    "Disable the curseslight firewall? All ports of the machine will be reachable from the Internet again (DMZ).")
 MSG(M_FW_APPLIED, "Pare-feu appliqué. Ports ouverts : TCP %s, UDP %s.", "Firewall applied. Open ports: TCP %s, UDP %s.")
-MSG(M_FW_NO_PERSIST, "Attention : systemd absent, les règles seront perdues au redémarrage (relancez mcsm firewall apply).",
-    "Warning: no systemd, rules will be lost on reboot (run mcsm firewall apply again).")
+MSG(M_FW_NO_PERSIST, "Attention : systemd absent, les règles seront perdues au redémarrage (relancez curseslight firewall apply).",
+    "Warning: no systemd, rules will be lost on reboot (run curseslight firewall apply again).")
 MSG(M_FW_CONFIRMED, "Pare-feu confirmé.", "Firewall confirmed.")
 MSG(M_FW_ROLLED_BACK, "Anciennes règles du pare-feu restaurées.", "Previous firewall rules restored.")
 MSG(M_FW_TOO_LATE, "Délai dépassé : les anciennes règles du pare-feu ont été restaurées. Réessayez avec a.",
     "Time is up: the previous firewall rules have been restored. Try again with a.")
 MSG(M_FW_NOTHING_PENDING, "Aucune modification du pare-feu en attente de confirmation.",
     "No firewall change waiting for confirmation.")
-MSG(M_FW_DISABLED, "Pare-feu mcsm désactivé.", "mcsm firewall disabled.")
+MSG(M_FW_DISABLED, "Pare-feu curseslight désactivé.", "curseslight firewall disabled.")
 MSG(M_FW_NEED_ROOT, "cette commande doit être lancée en root (via sudo).", "this command must run as root (through sudo).")
 MSG(M_FW_ERR_NO_PORTS, "aucun port à ouvrir : refus (SSH serait bloqué).", "no port to open: refused (SSH would be blocked).")
 MSG(M_FW_ERR_CHECK, "les règles générées sont refusées par nft :", "nft rejected the generated rules:")
@@ -394,7 +394,7 @@ MSG(M_FW_ERR_LOAD, "impossible de charger les règles, retour à l'état précé
 MSG(M_FW_CONFIRM_CLI,
     "Vérifiez dans une NOUVELLE connexion SSH que vous accédez toujours à la machine.\nConfirmer les nouvelles règles ? [o/N] (anciennes règles restaurées dans %d s) ",
     "Check from a NEW SSH connection that you can still reach the machine.\nConfirm the new rules? [y/N] (old rules restored in %d s) ")
-MSG(M_FW_CLI_HINT_APPLY, "Pour appliquer : mcsm firewall apply", "To apply: mcsm firewall apply")
+MSG(M_FW_CLI_HINT_APPLY, "Pour appliquer : curseslight firewall apply", "To apply: curseslight firewall apply")
 MSG(M_FW_CLI_OUTDATED, "à mettre à jour", "needs update")
 MSG(M_FW_CLI_OFF, "non configuré", "not set up")
 MSG(M_FW_CLI_OPEN, "Ports ouverts :", "Open ports:")
@@ -405,7 +405,7 @@ MSG(M_MOD_NO_LOADER, "Ce serveur n'utilise pas de loader de mods (Forge, NeoForg
     "This server does not use a mod loader (Forge, NeoForge or Fabric).")
 MSG(M_MOD_CLIENT_ONLY, "%s ne fonctionne que côté client (joueurs) : installation refusée sur le serveur.",
     "%s only works on the client (players): refused on the server.")
-MSG(M_PACK_QUILT, "Ce modpack utilise Quilt, qui n'est pas géré par mcsm.", "This modpack uses Quilt, which mcsm does not support.")
+MSG(M_PACK_QUILT, "Ce modpack utilise Quilt, qui n'est pas géré par curseslight.", "This modpack uses Quilt, which curseslight does not support.")
 MSG(M_PACK_BAD_FILE, "Impossible de lire l'archive : %s", "Cannot read the archive: %s")
 MSG(M_PACK_UNSAFE, "Chemin dangereux refusé dans le modpack : %s", "Unsafe path refused in the modpack: %s")
 MSG(M_PACK_BAD_ENTRY, "fichier abîmé dans l'archive", "damaged file in the archive")
@@ -473,65 +473,65 @@ MSG(M_MODS_EXPORT, "Modpack pour les joueurs", "Modpack for players")
 MSG(M_MODS_EXPORTING, "Création du modpack client...", "Creating the client modpack...")
 MSG(M_MODS_EXPORT_HELP, "Envoyez ce fichier à vos joueurs : dans Prism Launcher (Ajouter une instance > Importer) ou l'application Modrinth (Importer un modpack), il installe Minecraft, le loader et les mêmes mods que le serveur.",
     "Send this file to your players: in Prism Launcher (Add Instance > Import) or the Modrinth app (Import a modpack), it installs Minecraft, the loader and the same mods as the server.")
-MSG(M_ERR_NO_JAVA, "aucun Java %d installé. Installez-le (sudo apt install openjdk-%d-jre-headless) ou téléchargez-le avec mcsm (touche j puis t), ou indiquez --java <chemin>. (Java %d)",
-    "no Java %d installed. Install it (sudo apt install openjdk-%d-jre-headless) or download it with mcsm (key j then t), or pass --java <path>. (Java %d)")
-MSG(M_PACK_SUMMARY, "Mods du serveur, généré par mcsm. À importer dans Prism Launcher ou l'application Modrinth.",
-    "Server mods, generated by mcsm. Import it into Prism Launcher or the Modrinth app.")
+MSG(M_ERR_NO_JAVA, "aucun Java %d installé. Installez-le (sudo apt install openjdk-%d-jre-headless) ou téléchargez-le avec curseslight (touche j puis t), ou indiquez --java <chemin>. (Java %d)",
+    "no Java %d installed. Install it (sudo apt install openjdk-%d-jre-headless) or download it with curseslight (key j then t), or pass --java <path>. (Java %d)")
+MSG(M_PACK_SUMMARY, "Mods du serveur, généré par curseslight. À importer dans Prism Launcher ou l'application Modrinth.",
+    "Server mods, generated by curseslight. Import it into Prism Launcher or the Modrinth app.")
 
 /* ---- Ligne de commande ---- */
 MSG(M_EULA_CLI,
     "Ajoutez --accept-eula pour accepter l'EULA de Minecraft (https://aka.ms/MinecraftEULA).",
     "Add --accept-eula to agree to the Minecraft EULA (https://aka.ms/MinecraftEULA).")
-MSG(M_CREATED_CLI, "Serveur %s créé (port %d, %s). Démarrez-le avec : mcsm start <nom>",
-    "Server %s created (port %d, %s). Start it with: mcsm start <name>")
+MSG(M_CREATED_CLI, "Serveur %s créé (port %d, %s). Démarrez-le avec : curseslight start <nom>",
+    "Server %s created (port %d, %s). Start it with: curseslight start <name>")
 MSG(M_USAGE,
-    "mcsm %s - gestionnaire de serveurs Minecraft\n"
+    "curseslight %s - gestionnaire de serveurs Minecraft\n"
     "\n"
     "Utilisation :\n"
-    "  mcsm                          interface ncurses\n"
-    "  mcsm list                     liste des serveurs et leur état\n"
-    "  mcsm status  <nom>            état d'un serveur (code 0 si en ligne)\n"
-    "  mcsm start|stop|restart <nom> démarrer / arrêter / redémarrer\n"
-    "  mcsm console <nom>            console interactive (ncurses)\n"
-    "  mcsm cmd <nom> <commande...>  envoyer une commande (RCON), ex. : mcsm cmd survie say Bonjour\n"
-    "  mcsm backup  <nom> [libellé]  sauvegarder le monde\n"
-    "  mcsm backups <nom>            lister les sauvegardes\n"
-    "  mcsm restore <nom> <fichier>  restaurer une sauvegarde (serveur arrêté)\n"
-    "  mcsm create <nom> --vanilla <version|latest> | --forge <mc[-forge]> | --neoforge <mc|version>\n"
-    "        | --fabric <mc[:loader]> | --modpack <fichier.mrpack|.zip> | --jar <fichier>\n"
-    "        [--memory Mo] [--port N] [--java chemin] [--autostart] [--no-autorestart] --accept-eula\n"
-    "  mcsm firewall [apply [--yes] | disable | allow <port>[/udp] | deny <port>[/udp]]\n"
-    "                                pare-feu nftables (sans argument : état)\n"
-    "  mcsm mods <nom> [list | search <texte> | add <mod|url|fichier> | remove <mod>\n"
-    "                  | enable <mod> | disable <mod> | update [--yes] | export]\n"
-    "                                mods du serveur (Forge, NeoForge, Fabric) via Modrinth\n"
-    "  mcsm info                     informations sur la machine\n"
-    "  mcsm java                     versions de Java détectées\n"
+    "  curseslight                          interface ncurses\n"
+    "  curseslight list                     liste des serveurs et leur état\n"
+    "  curseslight status  <nom>            état d'un serveur (code 0 si en ligne)\n"
+    "  curseslight start|stop|restart <nom> démarrer / arrêter / redémarrer\n"
+    "  curseslight console <nom>            console interactive (ncurses)\n"
+    "  curseslight cmd <nom> <commande...>  envoyer une commande (RCON), ex. : curseslight cmd survie say Bonjour\n"
+    "  curseslight backup  <nom> [libellé]  sauvegarder le monde\n"
+    "  curseslight backups <nom>            lister les sauvegardes\n"
+    "  curseslight restore <nom> <fichier>  restaurer une sauvegarde (serveur arrêté)\n"
+    "  curseslight create <nom> --vanilla <version|latest> | --forge <mc[-forge]> | --neoforge <mc|version>\n"
+    "               | --fabric <mc[:loader]> | --modpack <fichier.mrpack|.zip> | --jar <fichier>\n"
+    "               [--memory Mo] [--port N] [--java chemin] [--autostart] [--no-autorestart] --accept-eula\n"
+    "  curseslight firewall [apply [--yes] | disable | allow <port>[/udp] | deny <port>[/udp]]\n"
+    "                                       pare-feu nftables (sans argument : état)\n"
+    "  curseslight mods <nom> [list | search <texte> | add <mod|url|fichier> | remove <mod>\n"
+    "                         | enable <mod> | disable <mod> | update [--yes] | export]\n"
+    "                                       mods du serveur (Forge, NeoForge, Fabric) via Modrinth\n"
+    "  curseslight info                     informations sur la machine\n"
+    "  curseslight java                     versions de Java détectées\n"
     "\n"
-    "Options : --lang fr|en, --version\n"
-    "Données : ~/.mcsm (ou $MCSM_HOME)\n",
-    "mcsm %s - Minecraft server manager\n"
+    "Options : --lang fr|en, --version. Alias court : csl\n"
+    "Données : ~/.curseslight (ou $CURSESLIGHT_HOME)\n",
+    "curseslight %s - Minecraft server manager\n"
     "\n"
     "Usage:\n"
-    "  mcsm                          ncurses interface\n"
-    "  mcsm list                     list servers and their state\n"
-    "  mcsm status  <name>           server state (exit code 0 if online)\n"
-    "  mcsm start|stop|restart <name>\n"
-    "  mcsm console <name>           interactive console (ncurses)\n"
-    "  mcsm cmd <name> <command...>  send a command (RCON), e.g. mcsm cmd survival say Hello\n"
-    "  mcsm backup  <name> [label]   back up the world\n"
-    "  mcsm backups <name>           list backups\n"
-    "  mcsm restore <name> <file>    restore a backup (server stopped)\n"
-    "  mcsm create <name> --vanilla <version|latest> | --forge <mc[-forge]> | --neoforge <mc|version>\n"
-    "        | --fabric <mc[:loader]> | --modpack <file.mrpack|.zip> | --jar <file>\n"
-    "        [--memory MB] [--port N] [--java path] [--autostart] [--no-autorestart] --accept-eula\n"
-    "  mcsm firewall [apply [--yes] | disable | allow <port>[/udp] | deny <port>[/udp]]\n"
-    "                                nftables firewall (no argument: status)\n"
-    "  mcsm mods <name> [list | search <text> | add <mod|url|file> | remove <mod>\n"
-    "                   | enable <mod> | disable <mod> | update [--yes] | export]\n"
-    "                                server mods (Forge, NeoForge, Fabric) through Modrinth\n"
-    "  mcsm info                     machine information\n"
-    "  mcsm java                     detected Java versions\n"
+    "  curseslight                          ncurses interface\n"
+    "  curseslight list                     list servers and their state\n"
+    "  curseslight status  <name>           server state (exit code 0 if online)\n"
+    "  curseslight start|stop|restart <name>\n"
+    "  curseslight console <name>           interactive console (ncurses)\n"
+    "  curseslight cmd <name> <command...>  send a command (RCON), e.g. curseslight cmd survival say Hello\n"
+    "  curseslight backup  <name> [label]   back up the world\n"
+    "  curseslight backups <name>           list backups\n"
+    "  curseslight restore <name> <file>    restore a backup (server stopped)\n"
+    "  curseslight create <name> --vanilla <version|latest> | --forge <mc[-forge]> | --neoforge <mc|version>\n"
+    "               | --fabric <mc[:loader]> | --modpack <file.mrpack|.zip> | --jar <file>\n"
+    "               [--memory MB] [--port N] [--java path] [--autostart] [--no-autorestart] --accept-eula\n"
+    "  curseslight firewall [apply [--yes] | disable | allow <port>[/udp] | deny <port>[/udp]]\n"
+    "                                       nftables firewall (no argument: status)\n"
+    "  curseslight mods <name> [list | search <text> | add <mod|url|file> | remove <mod>\n"
+    "                          | enable <mod> | disable <mod> | update [--yes] | export]\n"
+    "                                       server mods (Forge, NeoForge, Fabric) through Modrinth\n"
+    "  curseslight info                     machine information\n"
+    "  curseslight java                     detected Java versions\n"
     "\n"
-    "Options: --lang fr|en, --version\n"
-    "Data: ~/.mcsm (or $MCSM_HOME)\n")
+    "Options: --lang fr|en, --version. Short alias: csl\n"
+    "Data: ~/.curseslight (or $CURSESLIGHT_HOME)\n")

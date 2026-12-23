@@ -1,7 +1,7 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * main.c : point d'entrée, commandes en ligne de commande.
  *
- * Sans argument, mcsm lance l'interface ncurses. Les sous-commandes
+ * Sans argument, curseslight lance l'interface ncurses. Les sous-commandes
  * permettent de piloter les serveurs depuis un script (cron, ssh...).
  */
 #define _GNU_SOURCE
@@ -34,7 +34,7 @@
 
 static void usage(void)
 {
-	printf(_(M_USAGE), MCSM_VERSION);
+	printf(_(M_USAGE), CSL_VERSION);
 }
 
 static const char *state_name(SvcState s)
@@ -52,7 +52,7 @@ static const char *state_name(SvcState s)
 static int load_or_die(const char *name, Server *s)
 {
 	if (server_load(name, s) < 0) {
-		fprintf(stderr, "mcsm: %s : %s\n", name, _(M_ERR_UNKNOWN_SERVER));
+		fprintf(stderr, "curseslight: %s : %s\n", name, _(M_ERR_UNKNOWN_SERVER));
 		return -1;
 	}
 	return 0;
@@ -123,7 +123,7 @@ static int cmd_start(const char *name)
 		return 1;
 	char err[1024] = "";
 	if (svc_start(&s, err, sizeof(err)) < 0) {
-		fprintf(stderr, "mcsm: %s\n", err);
+		fprintf(stderr, "curseslight: %s\n", err);
 		return 1;
 	}
 	printf(_(M_STARTED), s.name);
@@ -141,7 +141,7 @@ static int cmd_stop(const char *name)
 	printf("\n");
 	fflush(stdout);
 	if (svc_stop(&s, 1, err, sizeof(err)) < 0) {
-		fprintf(stderr, "mcsm: %s\n", err);
+		fprintf(stderr, "curseslight: %s\n", err);
 		return 1;
 	}
 	return 0;
@@ -154,7 +154,7 @@ static int cmd_restart(const char *name)
 		return 1;
 	char err[1024] = "";
 	if (svc_restart(&s, err, sizeof(err)) < 0) {
-		fprintf(stderr, "mcsm: %s\n", err);
+		fprintf(stderr, "curseslight: %s\n", err);
 		return 1;
 	}
 	printf(_(M_RESTARTED), s.name);
@@ -177,12 +177,12 @@ static int cmd_rcon(const char *name, int argc, char **argv)
 	rcon_init(&r);
 	int rc = server_rcon(&s, &r);
 	if (rc != RCON_OK) {
-		fprintf(stderr, "mcsm: %s\n", rc == RCON_EAUTH ? _(M_RCON_AUTH) : _(M_RCON_UNAVAILABLE));
+		fprintf(stderr, "curseslight: %s\n", rc == RCON_EAUTH ? _(M_RCON_AUTH) : _(M_RCON_UNAVAILABLE));
 		return 1;
 	}
 	char *resp = NULL;
 	if (rcon_command(&r, c, &resp) != RCON_OK) {
-		fprintf(stderr, "mcsm: %s\n", _(M_RCON_UNAVAILABLE));
+		fprintf(stderr, "curseslight: %s\n", _(M_RCON_UNAVAILABLE));
 		rcon_close(&r);
 		return 1;
 	}
@@ -200,7 +200,7 @@ static int cmd_backup(const char *name, const char *tag)
 		return 1;
 	char out[PATH_MAX], err[1024] = "";
 	if (backup_create(&s, tag, out, sizeof(out), err, sizeof(err)) < 0) {
-		fprintf(stderr, "mcsm: %s\n", err);
+		fprintf(stderr, "curseslight: %s\n", err);
 		return 1;
 	}
 	printf(_(M_BACKUP_DONE), out);
@@ -242,7 +242,7 @@ static int cmd_restore(const char *name, const char *file)
 	}
 	char err[1024] = "";
 	if (backup_restore(&s, path, err, sizeof(err)) < 0) {
-		fprintf(stderr, "mcsm: %s\n", err);
+		fprintf(stderr, "curseslight: %s\n", err);
 		return 1;
 	}
 	printf("%s\n", _(M_RESTORE_DONE));
@@ -269,7 +269,7 @@ static int cli_progress(void *ud, long long now, long long total)
 	return 0;
 }
 
-/* mcsm create <nom> (--vanilla V | --forge MC[-FORGE] | --jar F) [options] --accept-eula */
+/* curseslight create <nom> (--vanilla V | --forge MC[-FORGE] | --jar F) [options] --accept-eula */
 static int cmd_create(int argc, char **argv)
 {
 	const char *name = argv[0];
@@ -290,16 +290,16 @@ static int cmd_create(int argc, char **argv)
 		else if (!strcmp(o, "--no-autorestart")) autorestart = 0;
 		else if (!strcmp(o, "--autostart")) autostart = 1;
 		else if (!strcmp(o, "--accept-eula")) eula = 1;
-		else { fprintf(stderr, "mcsm: option ? %s\n", o); return 2; }
+		else { fprintf(stderr, "curseslight: option ? %s\n", o); return 2; }
 	}
 	if (!valid_name(name)) {
-		fprintf(stderr, "mcsm: %s\n", _(M_ERR_NAME));
+		fprintf(stderr, "curseslight: %s\n", _(M_ERR_NAME));
 		return 2;
 	}
 	Server s;
 	server_defaults(&s, name);
 	if (server_exists(name) || dir_exists(s.dir)) {
-		fprintf(stderr, "mcsm: %s\n", _(M_ERR_NAME_EXISTS));
+		fprintf(stderr, "curseslight: %s\n", _(M_ERR_NAME_EXISTS));
 		return 1;
 	}
 	if (!!vanilla + !!forge + !!jar + !!neoforge + !!fabric + !!modpack != 1 || (memory && memory < 512)) {
@@ -319,7 +319,7 @@ static int cmd_create(int argc, char **argv)
 		McVersion *v;
 		int n;
 		if (mojang_versions(&v, &n, err, sizeof(err)) < 0) {
-			fprintf(stderr, "mcsm: %s\n", err);
+			fprintf(stderr, "curseslight: %s\n", err);
 			return 1;
 		}
 		int k = -1;
@@ -327,7 +327,7 @@ static int cmd_create(int argc, char **argv)
 			if (!strcmp(vanilla, "latest") ? !strcmp(v[i].type, "release") : !strcmp(v[i].id, vanilla))
 				k = i;
 		if (k < 0) {
-			fprintf(stderr, "mcsm: %s ?\n", vanilla);
+			fprintf(stderr, "curseslight: %s ?\n", vanilla);
 			free(v);
 			return 1;
 		}
@@ -335,7 +335,7 @@ static int cmd_create(int argc, char **argv)
 		int rc = mojang_server_info(&v[k], jar_url, sizeof(jar_url), sha1, sizeof(sha1), &req, err, sizeof(err));
 		free(v);
 		if (rc < 0) {
-			fprintf(stderr, "mcsm: %s\n", err);
+			fprintf(stderr, "curseslight: %s\n", err);
 			return 1;
 		}
 	} else if (neoforge) {
@@ -343,7 +343,7 @@ static int cmd_create(int argc, char **argv)
 		NeoVersion *nv;
 		int n;
 		if (neoforge_versions(&nv, &n, err, sizeof(err)) < 0) {
-			fprintf(stderr, "mcsm: %s\n", err);
+			fprintf(stderr, "curseslight: %s\n", err);
 			return 1;
 		}
 		for (int i = 0; i < n && !s.loader_version[0]; i++)
@@ -354,7 +354,7 @@ static int cmd_create(int argc, char **argv)
 		free(nv);
 		if (!s.loader_version[0]) {
 			if (neoforge_mc_of(neoforge, s.mc_version, sizeof(s.mc_version)) < 0) {
-				fprintf(stderr, "mcsm: NeoForge %s ?\n", neoforge);
+				fprintf(stderr, "curseslight: NeoForge %s ?\n", neoforge);
 				return 1;
 			}
 			sstrcpy(s.loader_version, sizeof(s.loader_version), neoforge);
@@ -375,11 +375,11 @@ static int cmd_create(int argc, char **argv)
 		req = mojang_java_for(s.mc_version);
 	} else if (modpack) {
 		if (modpack_inspect(modpack, &pack, err, sizeof(err)) < 0) {
-			fprintf(stderr, "mcsm: %s\n", err);
+			fprintf(stderr, "curseslight: %s\n", err);
 			return 1;
 		}
 		if (!pack.type[0] || !pack.mc[0]) {
-			fprintf(stderr, "mcsm: %s\n", _(M_PACK_UNKNOWN_LOADER));
+			fprintf(stderr, "curseslight: %s\n", _(M_PACK_UNKNOWN_LOADER));
 			return 1;
 		}
 		printf(_(M_PACK_INFO), pack.name, pack.type, pack.loader, pack.mc);
@@ -399,7 +399,7 @@ static int cmd_create(int argc, char **argv)
 			ForgeVersion *fv;
 			int n;
 			if (forge_versions(&fv, &n, err, sizeof(err)) < 0) {
-				fprintf(stderr, "mcsm: %s\n", err);
+				fprintf(stderr, "curseslight: %s\n", err);
 				return 1;
 			}
 			/* La liste est triée : recommandée d'abord pour chaque version. */
@@ -408,7 +408,7 @@ static int cmd_create(int argc, char **argv)
 					sstrcpy(s.loader_version, sizeof(s.loader_version), fv[i].forge);
 			free(fv);
 			if (!s.loader_version[0]) {
-				fprintf(stderr, "mcsm: Forge %s ?\n", buf);
+				fprintf(stderr, "curseslight: Forge %s ?\n", buf);
 				return 1;
 			}
 		}
@@ -421,7 +421,7 @@ static int cmd_create(int argc, char **argv)
 	} else {
 		const JavaInstall *j = java_best_for(req);
 		if (!j) {
-			fprintf(stderr, "mcsm: ");
+			fprintf(stderr, "curseslight: ");
 			fprintf(stderr, _(M_ERR_NO_JAVA), req, req, req);
 			fprintf(stderr, "\n");
 			return 1;
@@ -444,7 +444,7 @@ static int cmd_create(int argc, char **argv)
 	       : neoforge || fabric || forge ? install_loader(&s, &iui, err, sizeof(err))
 				    : install_custom(&s, jar, err, sizeof(err));
 	if (rc < 0 || install_finish(&s, err, sizeof(err)) < 0) {
-		fprintf(stderr, "mcsm: %s\n", err);
+		fprintf(stderr, "curseslight: %s\n", err);
 		rm_rf(s.dir); /* dossier créé par nous : on ne laisse rien de partiel */
 		return 1;
 	}
@@ -461,7 +461,7 @@ static void fw_print_rules(void)
 	FwRule *rules;
 	int nr;
 	fw_desired(&want, &rules, &nr);
-	int configured = fw_applied(&have) == 0;
+	int configured = fw_applied(&have) >= 0;
 	printf("%s\n", _(M_FW_CLI_OPEN));
 	for (int i = 0; i < nr; i++) {
 		int in = 0;
@@ -488,7 +488,7 @@ static int fw_priv_cli(const char *sub)
 static int fw_cli_apply(int yes)
 {
 	if (!fw_nft_available()) {
-		fprintf(stderr, "mcsm: %s\n", _(M_FW_NO_NFT));
+		fprintf(stderr, "curseslight: %s\n", _(M_FW_NO_NFT));
 		return 1;
 	}
 	FwPorts p;
@@ -527,7 +527,7 @@ static int cmd_firewall(int argc, char **argv)
 		int st = fw_state();
 		const char *kv = i18n_lang() == LANG_FR ? "%s\u00a0: %s\n" : "%s: %s\n";
 		printf(kv, _(M_FIREWALL), st == 1 ? _(M_FW_ST_ACTIVE) : st == 0 ? _(M_FW_CLI_OUTDATED) : _(M_FW_CLI_OFF));
-		printf(kv, _(M_FW_LBL_ENGINE), fw_nft_available() ? "nftables (inet mcsm)" : _(M_FW_NO_NFT));
+		printf(kv, _(M_FW_LBL_ENGINE), fw_nft_available() ? "nftables (inet curseslight)" : _(M_FW_NO_NFT));
 		const char *o = fw_other_firewall();
 		if (o) {
 			printf(_(M_FW_OTHER), o);
@@ -547,7 +547,7 @@ static int cmd_firewall(int argc, char **argv)
 		long port = strtol(argv[1], &end, 10);
 		int udp = !strcasecmp(end, "/udp");
 		if (port < 1 || port > 65535 || (*end && !udp && strcasecmp(end, "/tcp"))) {
-			fprintf(stderr, "mcsm: %s\n", _(M_FW_ERR_PORT));
+			fprintf(stderr, "curseslight: %s\n", _(M_FW_ERR_PORT));
 			return 2;
 		}
 		char *list = udp ? g_conf.fw_udp : g_conf.fw_tcp;
@@ -583,13 +583,13 @@ static int find_mod(const ModInfo *m, int n, const char *q)
 			count++;
 		}
 	if (count > 1) {
-		fprintf(stderr, "mcsm: ");
+		fprintf(stderr, "curseslight: ");
 		fprintf(stderr, _(M_MODS_AMBIGUOUS), q);
 		fprintf(stderr, "\n");
 		return -2;
 	}
 	if (found < 0) {
-		fprintf(stderr, "mcsm: ");
+		fprintf(stderr, "curseslight: ");
 		fprintf(stderr, _(M_MODS_NOT_FOUND), q);
 		fprintf(stderr, "\n");
 	}
@@ -618,7 +618,7 @@ static int cmd_mods(int argc, char **argv)
 	const char *loader = server_loader(&s);
 	char err[1024] = "";
 	if (!loader && strcmp(sub, "list")) {
-		fprintf(stderr, "mcsm: %s\n", _(M_MOD_NO_LOADER));
+		fprintf(stderr, "curseslight: %s\n", _(M_MOD_NO_LOADER));
 		return 1;
 	}
 	int modify = !strcmp(sub, "add") || !strcmp(sub, "remove") || !strcmp(sub, "enable") ||
@@ -627,7 +627,7 @@ static int cmd_mods(int argc, char **argv)
 		SvcStatus st;
 		svc_status(&s, &st);
 		if (st.state != SVC_STOPPED && st.state != SVC_FAILED) {
-			fprintf(stderr, "mcsm: %s\n", _(M_MODS_MUST_STOP));
+			fprintf(stderr, "curseslight: %s\n", _(M_MODS_MUST_STOP));
 			return 1;
 		}
 	}
@@ -640,7 +640,7 @@ static int cmd_mods(int argc, char **argv)
 		MrProject *p;
 		int n;
 		if (mr_search(q, loader, s.mc_version, &p, &n, err, sizeof(err)) < 0) {
-			fprintf(stderr, "mcsm: %s\n", err);
+			fprintf(stderr, "curseslight: %s\n", err);
 			return 1;
 		}
 		for (int i = 0; i < n; i++) {
@@ -755,7 +755,7 @@ static int cmd_mods(int argc, char **argv)
 		rc = 2;
 	}
 	if (rc == 1 && err[0])
-		fprintf(stderr, "mcsm: %s\n", err);
+		fprintf(stderr, "curseslight: %s\n", err);
 	free(m);
 	return rc;
 }
@@ -767,7 +767,7 @@ static int cmd_info(void)
 	usleep(300000);
 	sysinfo_update(&si);
 	char a[32], b[32];
-	printf("mcsm %s\n", MCSM_VERSION);
+	printf("curseslight %s\n", CSL_VERSION);
 	printf("%s %s (%s)\n", upad(_(M_LBL_HOST), 14), si.hostname, si.os);
 	printf("%s %s\n", upad(_(M_LBL_LOCAL_IP), 14), si.local_ip);
 	public_ip_start();
@@ -814,12 +814,12 @@ int main(int argc, char **argv)
 		if (!strcmp(argv[i], "--lang") && i + 1 < argc)
 			lang = argv[++i];
 		else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-v")) {
-			printf("mcsm %s\n", MCSM_VERSION);
+			printf("curseslight %s\n", CSL_VERSION);
 			return 0;
 		} else
 			break;
 	}
-	/* Partie root du pare-feu (lancée par mcsm via sudo) : ne touche pas à
+	/* Partie root du pare-feu (lancée par curseslight via sudo) : ne touche pas à
 	 * la configuration de l'utilisateur root. */
 	if (i + 1 < argc && !strcmp(argv[i], "firewall") && argv[i + 1][0] == '_') {
 		i18n_set(lang);

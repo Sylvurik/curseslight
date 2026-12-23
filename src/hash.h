@@ -1,9 +1,9 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * hash.h : empreintes SHA-1 et SHA-512 (vérification des téléchargements, identification
  *          des mods auprès de Modrinth).
  */
-#ifndef MCSM_HASH_H
-#define MCSM_HASH_H
+#ifndef CSL_HASH_H
+#define CSL_HASH_H
 
 #include <stddef.h>
 #include <stdint.h>

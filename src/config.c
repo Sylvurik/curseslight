@@ -1,10 +1,12 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * config.c : chemins, configuration globale, fichiers clé=valeur.
  */
 #define _GNU_SOURCE
 #include "config.h"
 
+#include <errno.h>
 #include <pwd.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +14,7 @@
 
 Paths g_paths;
 GlobalConf g_conf;
+int g_migrated;
 
 static const char *home_dir(void)
 {
@@ -25,16 +28,31 @@ static const char *home_dir(void)
 int config_init(void)
 {
 	const char *h = home_dir();
-	const char *mh = getenv("MCSM_HOME");
-	if (mh && *mh)
+	const char *mh = getenv("CURSESLIGHT_HOME");
+	if (!mh || !*mh)
+		mh = getenv("MCSM_HOME"); /* ancien nom de la variable */
+	if (mh && *mh) {
 		sstrcpy(g_paths.home, sizeof(g_paths.home), mh);
-	else
-		snprintf(g_paths.home, sizeof(g_paths.home), "%s/.mcsm", h);
+	} else {
+		snprintf(g_paths.home, sizeof(g_paths.home), "%s/.curseslight", h);
+		/* Migration depuis l'ancien nom (mcsm) : on déplace ~/.mcsm et on
+		 * laisse un lien ~/.mcsm -> .curseslight, pour que les services encore
+		 * lancés avec les anciens chemins continuent de fonctionner. */
+		char old[PATH_MAX];
+		snprintf(old, sizeof(old), "%s/.mcsm", h);
+		struct stat st;
+		if (lstat(g_paths.home, &st) < 0 && lstat(old, &st) == 0 && S_ISDIR(st.st_mode) &&
+		    rename(old, g_paths.home) == 0) {
+			if (symlink(".curseslight", old) < 0)
+				fprintf(stderr, "curseslight: lien %s : %s\n", old, strerror(errno));
+			g_migrated = 1;
+		}
+	}
 	snprintf(g_paths.servers, sizeof(g_paths.servers), "%s/servers", g_paths.home);
 	snprintf(g_paths.backups, sizeof(g_paths.backups), "%s/backups", g_paths.home);
 	snprintf(g_paths.java, sizeof(g_paths.java), "%s/java", g_paths.home);
 	snprintf(g_paths.cache, sizeof(g_paths.cache), "%s/cache", g_paths.home);
-	snprintf(g_paths.conf, sizeof(g_paths.conf), "%s/mcsm.conf", g_paths.home);
+	snprintf(g_paths.conf, sizeof(g_paths.conf), "%s/curseslight.conf", g_paths.home);
 	const char *xdg = getenv("XDG_CONFIG_HOME");
 	if (xdg && *xdg)
 		snprintf(g_paths.unitdir, sizeof(g_paths.unitdir), "%s/systemd/user", xdg);
@@ -44,10 +62,16 @@ int config_init(void)
 	const char *dirs[] = {g_paths.home, g_paths.servers, g_paths.backups, g_paths.java, g_paths.cache};
 	for (size_t i = 0; i < ARRAY_LEN(dirs); i++)
 		if (mkdir_p(dirs[i], 0755) < 0) {
-			fprintf(stderr, "mcsm: impossible de créer %s\n", dirs[i]);
+			fprintf(stderr, "curseslight: impossible de créer %s\n", dirs[i]);
 			return -1;
 		}
 
+	if (!file_exists(g_paths.conf)) {
+		char oldconf[PATH_MAX];
+		snprintf(oldconf, sizeof(oldconf), "%s/mcsm.conf", g_paths.home);
+		if (file_exists(oldconf))
+			rename(oldconf, g_paths.conf);
+	}
 	KV kv;
 	kv_init(&kv);
 	int existed = kv_load(&kv, g_paths.conf) == 0;
@@ -69,7 +93,7 @@ int config_save(void)
 	KV kv;
 	kv_init(&kv);
 	if (kv_load(&kv, g_paths.conf) < 0) {
-		kv_set(&kv, NULL, "# Configuration globale de mcsm");
+		kv_set(&kv, NULL, "# Configuration globale de curseslight");
 		kv_set(&kv, NULL, "# lang = auto | fr | en ; backend = auto | systemd | direct");
 	}
 	kv_set(&kv, "lang", g_conf.lang);

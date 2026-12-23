@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * install.c : installation d'un nouveau serveur.
  */
 #define _GNU_SOURCE

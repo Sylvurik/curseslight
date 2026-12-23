@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * rcon.c : client du protocole RCON de Minecraft.
  *
  * Paquet : int32 longueur (LE), int32 id, int32 type, charge utile, 0, 0.

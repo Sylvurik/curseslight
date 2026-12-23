@@ -1,13 +1,13 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * backup.h : sauvegarde et restauration des mondes.
  */
-#ifndef MCSM_BACKUP_H
-#define MCSM_BACKUP_H
+#ifndef CSL_BACKUP_H
+#define CSL_BACKUP_H
 
 #include "server.h"
 
 typedef struct {
-	char file[256]; /* nom du fichier (dans ~/.mcsm/backups/<serveur>/) */
+	char file[256]; /* nom du fichier (dans ~/.curseslight/backups/<serveur>/) */
 	char path[PATH_MAX];
 	long long size;
 	time_t mtime;

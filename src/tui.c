@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * tui.c : interface ncurses (tableau de bord, console, joueurs,
  *         sauvegardes, paramètres, Java, création de serveur).
  */
@@ -283,7 +283,7 @@ typedef struct {
 
 static void log_add(LogBuf *b, int kind, const char *text)
 {
-	/* Connexions RCON de mcsm lui-même : du bruit dans la console. */
+	/* Connexions RCON de curseslight lui-même : du bruit dans la console. */
 	if (kind == LK_LOG && strstr(text, "RCON Client /127.0.0.1"))
 		return;
 	if (b->n >= LOG_MAX) {
@@ -1184,7 +1184,7 @@ static void screen_java(void)
 				if (!strcmp(g_sv[k].cfg.java, j[i].path))
 					users++;
 			snprintf(line, sizeof(line), "Java %-3d %-16s %s%s%s", j[i].major, j[i].version, j[i].path,
-				 is_def ? _(M_DEFAULT_MARK) : "", j[i].managed ? " (mcsm)" : "");
+				 is_def ? _(M_DEFAULT_MARK) : "", j[i].managed ? " (curseslight)" : "");
 			ui_text(3 + i, 2, COLS - 4, i == sel ? A_SEL : 0, line, 1);
 			if (users) {
 				char u[64];
@@ -2374,7 +2374,7 @@ static void screen_firewall(void)
 		int nr;
 		FwPorts want, have;
 		fw_desired(&want, &rules, &nr);
-		int configured = fw_applied(&have) == 0;
+		int configured = fw_applied(&have) >= 0;
 		if (ui_too_small(70, 16)) {
 			free(rules);
 			wint_t c;
@@ -2384,7 +2384,7 @@ static void screen_firewall(void)
 		}
 		erase();
 		ui_box(0, 0, LINES - 2, COLS, _(M_FIREWALL), A_TITLE);
-		int st = !configured ? -1 : fw_equal(&want, &have) ? 1 : 0;
+		int st = fw_state();
 		ui_text(1, 2, 14, A_DIMC, _(M_FW_LBL_STATE), 0);
 		ui_text(1, 16, COLS - 18, st == 1 ? A_OK : A_WARN,
 			st == 1 ? _(M_FW_ST_ACTIVE) : st == 0 ? _(M_FW_ST_OUTDATED) : _(M_FW_ST_NONE), 0);
@@ -2511,7 +2511,7 @@ static void draw_dashboard(int sel, int *top)
 	for (int i = 0; i < g_nsv; i++)
 		if (svc_is_active(g_sv[i].st.state))
 			online++;
-	ui_textf(1, 2, iw - 4, A_TITLE, "mcsm %s", MCSM_VERSION);
+	ui_textf(1, 2, iw - 4, A_TITLE, "curseslight %s", CSL_VERSION);
 	ui_text(2, 2, lw, A_DIMC, _(M_LBL_HOST), 0);
 	ui_text(2, 2 + lw, vw, 0, g_si.hostname, 0);
 	ui_text(3, 2, lw, A_DIMC, _(M_LBL_LOCAL_IP), 0);
@@ -2659,7 +2659,7 @@ int tui_run(const char *console_for)
 	signal(SIGPIPE, SIG_IGN);
 	ui_init();
 	public_ip_start();
-	ui_wait("mcsm", _(M_LOADING));
+	ui_wait("curseslight", _(M_LOADING));
 	svc_use_systemd();
 	g_linger = svc_linger();
 	sysinfo_update(&g_si);

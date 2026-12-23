@@ -1,9 +1,9 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * install.h : installation d'un nouveau serveur (commun à l'interface et à
  *             la ligne de commande).
  */
-#ifndef MCSM_INSTALL_H
-#define MCSM_INSTALL_H
+#ifndef CSL_INSTALL_H
+#define CSL_INSTALL_H
 
 #include "download.h"
 #include "server.h"
@@ -28,7 +28,7 @@ int install_fabric(Server *s, const InstallUI *ui, char *err, size_t errlen);
  * pour s->mc_version / s->loader_version. Pour vanilla, va chercher le jar
  * chez Mojang. */
 int install_loader(Server *s, const InstallUI *ui, char *err, size_t errlen);
-/* Termine la création : eula.txt, mcsm.conf, server.properties, script de
+/* Termine la création : eula.txt, curseslight.conf, server.properties, script de
  * lancement, unités systemd. À n'appeler qu'après accord sur l'EULA. */
 int install_finish(Server *s, char *err, size_t errlen);
 

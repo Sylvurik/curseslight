@@ -1,18 +1,18 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * config.h : chemins, configuration globale, fichiers clé=valeur.
  */
-#ifndef MCSM_CONFIG_H
-#define MCSM_CONFIG_H
+#ifndef CSL_CONFIG_H
+#define CSL_CONFIG_H
 
 #include "util.h"
 
 typedef struct {
-	char home[PATH_MAX];    /* ~/.mcsm (ou $MCSM_HOME) */
-	char servers[PATH_MAX]; /* ~/.mcsm/servers */
-	char backups[PATH_MAX]; /* ~/.mcsm/backups */
-	char java[PATH_MAX];    /* ~/.mcsm/java (Java téléchargés) */
-	char cache[PATH_MAX];   /* ~/.mcsm/cache */
-	char conf[PATH_MAX];    /* ~/.mcsm/mcsm.conf */
+	char home[PATH_MAX];    /* ~/.curseslight (ou $CURSESLIGHT_HOME) */
+	char servers[PATH_MAX]; /* ~/.curseslight/servers */
+	char backups[PATH_MAX]; /* ~/.curseslight/backups */
+	char java[PATH_MAX];    /* ~/.curseslight/java (Java téléchargés) */
+	char cache[PATH_MAX];   /* ~/.curseslight/cache */
+	char conf[PATH_MAX];    /* ~/.curseslight/curseslight.conf */
 	char unitdir[PATH_MAX]; /* ~/.config/systemd/user */
 } Paths;
 
@@ -28,11 +28,13 @@ typedef struct {
 
 extern Paths g_paths;
 extern GlobalConf g_conf;
+/* Vrai si ~/.mcsm (ancien nom) vient d'être migré vers ~/.curseslight. */
+extern int g_migrated;
 
 int config_init(void);  /* calcule les chemins, crée les dossiers, charge la conf */
 int config_save(void);
 
-/* ---- Fichiers clé=valeur (mcsm.conf, server.properties) ----
+/* ---- Fichiers clé=valeur (curseslight.conf, server.properties) ----
  * Les commentaires et l'ordre des lignes sont conservés. */
 typedef struct {
 	char *key;   /* NULL pour une ligne brute (commentaire, vide) */

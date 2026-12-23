@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * hash.c : SHA-1 et SHA-512 (FIPS 180-4).
  */
 #include "hash.h"

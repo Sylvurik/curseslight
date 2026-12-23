@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * download.c : téléchargements HTTP(S) avec libcurl.
  */
 #define _GNU_SOURCE
@@ -65,7 +65,7 @@ static CURL *mk_handle(char *errbuf)
 	curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
 	curl_easy_setopt(c, CURLOPT_MAXREDIRS, 10L);
 	curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
-	curl_easy_setopt(c, CURLOPT_USERAGENT, "mcsm/" MCSM_VERSION);
+	curl_easy_setopt(c, CURLOPT_USERAGENT, "curseslight/" CSL_VERSION);
 	curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 15L);
 	/* Abandon si moins de 1 octet/s pendant 60 s. */
 	curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1L);

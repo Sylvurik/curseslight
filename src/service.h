@@ -1,15 +1,15 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * service.h : lancement des serveurs en arrière-plan.
  *
  * Deux modes :
- *  - systemd (services utilisateur) : une unité mcsm-<nom>.service par
+ *  - systemd (services utilisateur) : une unité curseslight-<nom>.service par
  *    serveur, redémarrage automatique, démarrage au boot, sauvegardes
  *    programmées par des timers ;
  *  - direct (repli si systemd --user n'est pas disponible) : le serveur est
  *    lancé détaché par un petit script qui gère le redémarrage automatique.
  */
-#ifndef MCSM_SERVICE_H
-#define MCSM_SERVICE_H
+#ifndef CSL_SERVICE_H
+#define CSL_SERVICE_H
 
 #include "server.h"
 

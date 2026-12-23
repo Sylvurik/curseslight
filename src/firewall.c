@@ -1,5 +1,5 @@
-/* mcsm - Minecraft Server Manager
- * firewall.c : pare-feu nftables (table dédiée "inet mcsm").
+/* curseslight - gestionnaire de serveurs Minecraft
+ * firewall.c : pare-feu nftables (table dédiée "inet curseslight").
  * Voir firewall.h pour le fonctionnement général.
  */
 #define _GNU_SOURCE
@@ -32,9 +32,11 @@ static const char *env_or(const char *var, const char *def)
 	const char *v = getenv(var);
 	return v && *v ? v : def;
 }
-static const char *etc_dir(void) { return env_or("MCSM_FW_ETC", "/etc/mcsm"); }
-static const char *run_dir(void) { return env_or("MCSM_FW_RUN", "/run/mcsm"); }
-static const char *unit_dir(void) { return env_or("MCSM_FW_UNITDIR", "/etc/systemd/system"); }
+static const char *etc_dir(void) { return env_or("CSL_FW_ETC", "/etc/curseslight"); }
+static const char *run_dir(void) { return env_or("CSL_FW_RUN", "/run/curseslight"); }
+/* Emplacement du pare-feu installé sous l'ancien nom (mcsm). */
+static const char *legacy_etc_dir(void) { return env_or("CSL_FW_LEGACY_ETC", "/etc/mcsm"); }
+static const char *unit_dir(void) { return env_or("CSL_FW_UNITDIR", "/etc/systemd/system"); }
 
 static void path_in(const char *dir, const char *name, char *out, size_t len)
 {
@@ -136,7 +138,7 @@ void fw_ssh_ports(FwPorts *p)
 			found = 1;
 		}
 	}
-	const char *cfg = env_or("MCSM_SSHD_CONFIG", "/etc/ssh/sshd_config");
+	const char *cfg = env_or("CSL_SSHD_CONFIG", "/etc/ssh/sshd_config");
 	if (sshd_ports_from(cfg, p))
 		found = 1;
 	char pat[PATH_MAX];
@@ -214,17 +216,14 @@ void fw_desired(FwPorts *p, FwRule **rules, int *nrules)
 		*nrules = n;
 }
 
-int fw_applied(FwPorts *p)
+static int parse_header(const char *file, const char *tag, FwPorts *p)
 {
-	memset(p, 0, sizeof(*p));
-	char f[PATH_MAX];
-	path_in(etc_dir(), "firewall.nft", f, sizeof(f));
-	char *d = read_file(f, NULL);
+	char *d = read_file(file, NULL);
 	if (!d)
 		return -1;
-	/* Première ligne : "# mcsm-firewall tcp=22,25565 udp=" */
+	/* Première ligne : "# curseslight-firewall tcp=22,25565 udp=" */
 	int ok = -1;
-	if (str_starts(d, "# mcsm-firewall ")) {
+	if (str_starts(d, tag)) {
 		char *nl = strchr(d, '\n');
 		if (nl)
 			*nl = '\0';
@@ -241,11 +240,26 @@ int fw_applied(FwPorts *p)
 	return ok;
 }
 
+int fw_applied(FwPorts *p)
+{
+	memset(p, 0, sizeof(*p));
+	char f[PATH_MAX];
+	path_in(etc_dir(), "firewall.nft", f, sizeof(f));
+	if (parse_header(f, "# curseslight-firewall ", p) == 0)
+		return 0;
+	memset(p, 0, sizeof(*p));
+	path_in(legacy_etc_dir(), "firewall.nft", f, sizeof(f));
+	return parse_header(f, "# mcsm-firewall ", p) == 0 ? 1 : -1;
+}
+
 int fw_state(void)
 {
 	FwPorts a, d;
-	if (fw_applied(&a) < 0)
+	int r = fw_applied(&a);
+	if (r < 0)
 		return -1;
+	if (r == 1)
+		return 0; /* pare-feu de l'ancien nom (mcsm) : à réappliquer */
 	fw_desired(&d, NULL, NULL);
 	return fw_equal(&a, &d) ? 1 : 0;
 }
@@ -253,7 +267,7 @@ int fw_state(void)
 static const char *find_nft(void)
 {
 	static char path[PATH_MAX];
-	const char *e = getenv("MCSM_NFT");
+	const char *e = getenv("CSL_NFT");
 	if (e && *e)
 		return e;
 	const char *cands[] = {"/usr/sbin/nft", "/sbin/nft", "/usr/bin/nft", "/usr/local/sbin/nft"};
@@ -283,7 +297,7 @@ const char *fw_other_firewall(void)
 
 int fw_timeout(void)
 {
-	int t = atoi(env_or("MCSM_FW_TIMEOUT", "0"));
+	int t = atoi(env_or("CSL_FW_TIMEOUT", "0"));
 	return t >= 5 && t <= 600 ? t : FW_DEFAULT_TIMEOUT;
 }
 
@@ -345,15 +359,15 @@ char *fw_ruleset(const FwPorts *p)
 	fw_format_list(p->udp, p->nudp, udp, sizeof(udp));
 	char tset[1200] = "", uset[1200] = "";
 	if (p->ntcp)
-		snprintf(tset, sizeof(tset), "\t\ttcp dport { %s } accept comment \"mcsm\"\n", tcp);
+		snprintf(tset, sizeof(tset), "\t\ttcp dport { %s } accept comment \"curseslight\"\n", tcp);
 	if (p->nudp)
-		snprintf(uset, sizeof(uset), "\t\tudp dport { %s } accept comment \"mcsm\"\n", udp);
-	return xasprintf("# mcsm-firewall tcp=%s udp=%s\n"
-			 "# Généré par mcsm (mcsm firewall). Ne pas modifier : relancez « mcsm firewall apply ».\n"
+		snprintf(uset, sizeof(uset), "\t\tudp dport { %s } accept comment \"curseslight\"\n", udp);
+	return xasprintf("# curseslight-firewall tcp=%s udp=%s\n"
+			 "# Généré par curseslight (curseslight firewall). Ne pas modifier : relancez « curseslight firewall apply ».\n"
 			 "# Les trois lignes suivantes remplacent la table de façon atomique.\n"
-			 "table inet mcsm\n"
-			 "delete table inet mcsm\n"
-			 "table inet mcsm {\n"
+			 "table inet curseslight\n"
+			 "delete table inet curseslight\n"
+			 "table inet curseslight {\n"
 			 "\tchain input {\n"
 			 "\t\ttype filter hook input priority filter; policy drop;\n"
 			 "\t\tiif \"lo\" accept\n"
@@ -392,7 +406,7 @@ static int nft_run(const char *a1, const char *a2, const char *a3, const char *a
 
 static int systemd_present(void)
 {
-	return dir_exists("/run/systemd/system") || getenv("MCSM_FW_FORCE_SYSTEMD");
+	return dir_exists("/run/systemd/system") || getenv("CSL_FW_FORCE_SYSTEMD");
 }
 
 static void systemctl(const char *a1, const char *a2)
@@ -406,11 +420,11 @@ static void service_install(const char *rules)
 	if (!systemd_present())
 		return;
 	char unit[PATH_MAX];
-	path_in(unit_dir(), "mcsm-firewall.service", unit, sizeof(unit));
+	path_in(unit_dir(), "curseslight-firewall.service", unit, sizeof(unit));
 	const char *nft = find_nft();
-	char *txt = xasprintf("# Généré par mcsm - recharge le pare-feu mcsm au démarrage\n"
+	char *txt = xasprintf("# Généré par curseslight - recharge le pare-feu curseslight au démarrage\n"
 			      "[Unit]\n"
-			      "Description=mcsm firewall (nftables table inet mcsm)\n"
+			      "Description=curseslight firewall (nftables table inet curseslight)\n"
 			      "DefaultDependencies=no\n"
 			      "Wants=network-pre.target\n"
 			      "Before=network-pre.target shutdown.target\n"
@@ -434,7 +448,7 @@ static void service_install(const char *rules)
 		systemctl("daemon-reload", NULL);
 	}
 	free(txt);
-	systemctl("enable", "mcsm-firewall.service");
+	systemctl("enable", "curseslight-firewall.service");
 }
 
 static void service_remove(void)
@@ -442,10 +456,10 @@ static void service_remove(void)
 	if (!systemd_present())
 		return;
 	char unit[PATH_MAX];
-	path_in(unit_dir(), "mcsm-firewall.service", unit, sizeof(unit));
+	path_in(unit_dir(), "curseslight-firewall.service", unit, sizeof(unit));
 	if (!file_exists(unit))
 		return;
-	systemctl("disable", "mcsm-firewall.service");
+	systemctl("disable", "curseslight-firewall.service");
 	unlink(unit);
 	systemctl("daemon-reload", NULL);
 }
@@ -494,7 +508,7 @@ static void do_rollback(const FwFiles *f, int first)
 		copy_file(f->prev, f->cur, 0644);
 		nft_run("-f", f->cur, NULL, NULL, NULL);
 	} else {
-		nft_run("delete", "table", "inet", "mcsm", NULL);
+		nft_run("delete", "table", "inet", "curseslight", NULL);
 		unlink(f->cur);
 		service_remove();
 	}
@@ -538,6 +552,29 @@ static void spawn_rollback_daemon(const FwFiles *f, int first, int timeout)
 		usleep(50000);
 }
 
+/* Supprime le pare-feu installé sous l'ancien nom (mcsm). Appelé seulement
+ * une fois les nouvelles règles confirmées, pour ne jamais rester sans
+ * protection. */
+static void legacy_cleanup(void)
+{
+	char p[PATH_MAX];
+	path_in(legacy_etc_dir(), "firewall.nft", p, sizeof(p));
+	char unit[PATH_MAX];
+	path_in(unit_dir(), "mcsm-firewall.service", unit, sizeof(unit));
+	if (!file_exists(p) && !file_exists(unit))
+		return;
+	nft_run("delete", "table", "inet", "mcsm", NULL);
+	unlink(p);
+	path_in(legacy_etc_dir(), "firewall.nft.prev", p, sizeof(p));
+	unlink(p);
+	rmdir(legacy_etc_dir());
+	if (systemd_present() && file_exists(unit)) {
+		systemctl("disable", "mcsm-firewall.service");
+		unlink(unit);
+		systemctl("daemon-reload", NULL);
+	}
+}
+
 static int root_apply(int argc, char **argv)
 {
 	FwPorts p = {0};
@@ -553,17 +590,17 @@ static int root_apply(int argc, char **argv)
 	if (timeout < 0 || timeout > 600)
 		timeout = FW_DEFAULT_TIMEOUT;
 	if (p.ntcp == 0) { /* au minimum SSH : refuser une liste vide */
-		fprintf(stderr, "mcsm: %s\n", _(M_FW_ERR_NO_PORTS));
+		fprintf(stderr, "curseslight: %s\n", _(M_FW_ERR_NO_PORTS));
 		return 2;
 	}
 	if (!find_nft()) {
-		fprintf(stderr, "mcsm: %s\n", _(M_FW_NO_NFT));
+		fprintf(stderr, "curseslight: %s\n", _(M_FW_NO_NFT));
 		return 2;
 	}
 	FwFiles f;
 	files(&f);
 	if (mkdir_p(etc_dir(), 0755) < 0 || mkdir_p(run_dir(), 0700) < 0) {
-		fprintf(stderr, "mcsm: %s: %s\n", etc_dir(), strerror(errno));
+		fprintf(stderr, "curseslight: %s: %s\n", etc_dir(), strerror(errno));
 		return 2;
 	}
 	/* 1. Écrire et vérifier les nouvelles règles sans rien toucher. */
@@ -572,7 +609,7 @@ static int root_apply(int argc, char **argv)
 	free(txt);
 	char *out = NULL;
 	if (w < 0 || nft_run("-c", "-f", f.newf, NULL, &out) != 0) {
-		fprintf(stderr, "mcsm: %s\n%s\n", _(M_FW_ERR_CHECK), out ? out : strerror(errno));
+		fprintf(stderr, "curseslight: %s\n%s\n", _(M_FW_ERR_CHECK), out ? out : strerror(errno));
 		free(out);
 		unlink(f.newf);
 		return 2;
@@ -592,7 +629,7 @@ static int root_apply(int argc, char **argv)
 	}
 	/* 3. Charger. */
 	if (rename(f.newf, f.cur) < 0 || nft_run("-f", f.cur, NULL, NULL, &out) != 0) {
-		fprintf(stderr, "mcsm: %s\n%s\n", _(M_FW_ERR_LOAD), out ? out : strerror(errno));
+		fprintf(stderr, "curseslight: %s\n%s\n", _(M_FW_ERR_LOAD), out ? out : strerror(errno));
 		free(out);
 		do_rollback(&f, first);
 		return 2;
@@ -608,13 +645,15 @@ static int root_apply(int argc, char **argv)
 		printf("%s\n", _(M_FW_NO_PERSIST));
 	if (timeout > 0)
 		spawn_rollback_daemon(&f, first, timeout);
+	else
+		legacy_cleanup();
 	return 0;
 }
 
 int fw_root_main(int argc, char **argv)
 {
 	if (geteuid() != 0) {
-		fprintf(stderr, "mcsm: %s\n", _(M_FW_NEED_ROOT));
+		fprintf(stderr, "curseslight: %s\n", _(M_FW_NEED_ROOT));
 		return 2;
 	}
 	umask(022);
@@ -630,6 +669,7 @@ int fw_root_main(int argc, char **argv)
 			return 3;
 		}
 		stop_pending(&f, NULL);
+		legacy_cleanup();
 		printf("%s\n", _(M_FW_CONFIRMED));
 		return 0;
 	}
@@ -646,13 +686,14 @@ int fw_root_main(int argc, char **argv)
 	}
 	if (!strcmp(sub, "_disable")) {
 		stop_pending(&f, NULL);
-		nft_run("delete", "table", "inet", "mcsm", NULL);
+		nft_run("delete", "table", "inet", "curseslight", NULL);
 		unlink(f.cur);
 		unlink(f.prev);
 		service_remove();
+		legacy_cleanup();
 		printf("%s\n", _(M_FW_DISABLED));
 		return 0;
 	}
-	fprintf(stderr, "mcsm: firewall %s ?\n", sub);
+	fprintf(stderr, "curseslight: firewall %s ?\n", sub);
 	return 2;
 }

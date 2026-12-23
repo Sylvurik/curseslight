@@ -1,9 +1,9 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * modpack.h : import de modpacks (.mrpack Modrinth, « server packs » .zip)
  *             et export d'un modpack client pour les joueurs.
  */
-#ifndef MCSM_MODPACK_H
-#define MCSM_MODPACK_H
+#ifndef CSL_MODPACK_H
+#define CSL_MODPACK_H
 
 #include "install.h"
 #include "server.h"

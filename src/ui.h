@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * ui.h : primitives d'affichage ncurses (cadres, barres, boîtes de dialogue).
  */
-#ifndef MCSM_UI_H
-#define MCSM_UI_H
+#ifndef CSL_UI_H
+#define CSL_UI_H
 
 #define _XOPEN_SOURCE_EXTENDED 1
 #include <ncursesw/curses.h>

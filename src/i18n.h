@@ -1,12 +1,12 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * i18n.h : traductions (français / anglais).
  *
  * Les textes sont dans i18n_strings.h, sous la forme
  *   MSG(IDENTIFIANT, "texte français", "english text")
  * Pour ajouter une langue : ajouter une colonne et une entrée dans Lang.
  */
-#ifndef MCSM_I18N_H
-#define MCSM_I18N_H
+#ifndef CSL_I18N_H
+#define CSL_I18N_H
 
 typedef enum {
 #define MSG(id, fr, en) id,

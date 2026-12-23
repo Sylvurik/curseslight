@@ -1,13 +1,13 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * util.h : petites fonctions utilitaires (fichiers, chaînes, processus).
  */
-#ifndef MCSM_UTIL_H
-#define MCSM_UTIL_H
+#ifndef CSL_UTIL_H
+#define CSL_UTIL_H
 
 #include <stddef.h>
 #include <sys/types.h>
 
-#define MCSM_VERSION "1.0.0"
+#define CSL_VERSION "1.1.0"
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096

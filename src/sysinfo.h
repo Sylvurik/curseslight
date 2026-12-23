@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * sysinfo.h : informations sur la machine (CPU, RAM, disque, IP...).
  */
-#ifndef MCSM_SYSINFO_H
-#define MCSM_SYSINFO_H
+#ifndef CSL_SYSINFO_H
+#define CSL_SYSINFO_H
 
 typedef struct {
 	double cpu_pct; /* 0..100, toute la machine */
@@ -11,7 +11,7 @@ typedef struct {
 	long long swap_total_kb, swap_free_kb;
 	double load[3];
 	long uptime_s;
-	long long disk_total, disk_free; /* octets, partition de ~/.mcsm */
+	long long disk_total, disk_free; /* octets, partition de ~/.curseslight */
 	char hostname[64];
 	char local_ip[64];
 	char os[96];

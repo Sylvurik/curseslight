@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * java.c : détection et téléchargement des environnements Java.
  */
 #define _GNU_SOURCE

@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
- * server.h : configuration d'un serveur Minecraft géré par mcsm.
+/* curseslight - gestionnaire de serveurs Minecraft
+ * server.h : configuration d'un serveur Minecraft géré par curseslight.
  */
-#ifndef MCSM_SERVER_H
-#define MCSM_SERVER_H
+#ifndef CSL_SERVER_H
+#define CSL_SERVER_H
 
 #include "rcon.h"
 #include "util.h"
@@ -35,14 +35,14 @@ int server_list(Server **out);
 
 /* Propose un port de jeu libre (et son port RCON = port + 10000). */
 int server_alloc_port(const char *exclude_name);
-/* Vrai si le port est utilisé par un autre serveur mcsm. */
+/* Vrai si le port est utilisé par un autre serveur curseslight. */
 int server_port_taken(int port, const char *exclude_name);
 
 /* Écrit eula.txt (eula=true). À n'appeler qu'après accord de l'utilisateur. */
 int server_accept_eula(const Server *s);
-/* Met à jour server.properties (port, RCON) depuis la configuration mcsm. */
+/* Met à jour server.properties (port, RCON) depuis la configuration curseslight. */
 int server_sync_properties(const Server *s);
-/* (Re)génère le script de lancement mcsm-start.sh. */
+/* (Re)génère le script de lancement curseslight-start.sh. */
 int server_write_start_script(const Server *s);
 /* Nom du monde (level-name de server.properties). */
 void server_level_name(const Server *s, char *out, size_t len);

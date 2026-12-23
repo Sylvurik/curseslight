@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * ui.c : primitives d'affichage ncurses (cadres, barres, boîtes de dialogue).
  */
 #define _GNU_SOURCE

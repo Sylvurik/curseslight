@@ -1,19 +1,19 @@
-/* mcsm - Minecraft Server Manager
- * firewall.h : pare-feu nftables (table dédiée "inet mcsm").
+/* curseslight - gestionnaire de serveurs Minecraft
+ * firewall.h : pare-feu nftables (table dédiée "inet curseslight").
  *
  * Politique : tout refuser en entrée, sauf la boucle locale, les connexions
- * déjà établies, l'ICMP, le DHCP, SSH et les ports de jeu des serveurs mcsm
+ * déjà établies, l'ICMP, le DHCP, SSH et les ports de jeu des serveurs curseslight
  * (plus les ports ajoutés à la main). Les ports RCON restent donc fermés.
  *
- * mcsm tourne en utilisateur normal : il calcule les ports à ouvrir puis
- * relance « sudo mcsm firewall _apply ... ». La partie root écrit
- * /etc/mcsm/firewall.nft, le charge avec nft et installe un service systemd
+ * curseslight tourne en utilisateur normal : il calcule les ports à ouvrir puis
+ * relance « sudo curseslight firewall _apply ... ». La partie root écrit
+ * /etc/curseslight/firewall.nft, le charge avec nft et installe un service systemd
  * pour le recharger au démarrage. Après chaque application, les anciennes
  * règles sont restaurées automatiquement si l'utilisateur ne confirme pas
  * dans le délai (protection contre une perte d'accès SSH).
  */
-#ifndef MCSM_FIREWALL_H
-#define MCSM_FIREWALL_H
+#ifndef CSL_FIREWALL_H
+#define CSL_FIREWALL_H
 
 #include <stddef.h>
 
@@ -41,11 +41,11 @@ void fw_format_list(const int *v, int n, char *out, size_t len);
 
 /* Ports SSH de la machine (connexion actuelle et sshd_config). */
 void fw_ssh_ports(FwPorts *p);
-/* Règles souhaitées : SSH + serveurs mcsm + ports manuels. rules peut être
+/* Règles souhaitées : SSH + serveurs curseslight + ports manuels. rules peut être
  * NULL ; sinon *rules est alloué (à libérer) et *nrules rempli. */
 void fw_desired(FwPorts *p, FwRule **rules, int *nrules);
-/* Règles actuellement installées (lues dans /etc/mcsm/firewall.nft).
- * Renvoie 0 si le pare-feu mcsm est configuré, -1 sinon. */
+/* Règles actuellement installées (lues dans /etc/curseslight/firewall.nft).
+ * Renvoie 0 si le pare-feu curseslight est configuré, -1 sinon. */
 int fw_applied(FwPorts *p);
 /* 1 : configuré et à jour ; 0 : configuré mais à mettre à jour ;
  * -1 : pas configuré. */
@@ -61,7 +61,7 @@ int fw_timeout(void);
  * Renvoie le code de sortie (0 ok, 3 rien à confirmer, autre = échec). */
 int fw_priv(const char *sub, const FwPorts *p, int interactive);
 
-/* Point d'entrée de la partie root (mcsm firewall _apply ...). */
+/* Point d'entrée de la partie root (curseslight firewall _apply ...). */
 int fw_root_main(int argc, char **argv);
 
 /* Texte du fichier de règles nftables (à libérer). */

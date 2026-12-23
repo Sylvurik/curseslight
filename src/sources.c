@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * sources.c : versions et téléchargement des serveurs Vanilla (Mojang) et Forge.
  */
 #define _GNU_SOURCE

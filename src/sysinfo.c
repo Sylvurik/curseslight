@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * sysinfo.c : informations sur la machine (CPU, RAM, disque, IP...).
  */
 #define _GNU_SOURCE

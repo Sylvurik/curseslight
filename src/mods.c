@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * mods.c : mods d'un serveur (dossier mods/), installation depuis Modrinth.
  */
 #define _GNU_SOURCE
@@ -141,11 +141,11 @@ void mod_read_jar_meta(const char *path, ModInfo *m)
 	zip_close(&z);
 }
 
-/* ---------------- Cache .mcsm-mods.json ---------------- */
+/* ---------------- Cache .curseslight-mods.json ---------------- */
 
 static void cache_path(const Server *s, char *out, size_t len)
 {
-	snprintf(out, len, "%s/.mcsm-mods.json", s->dir);
+	snprintf(out, len, "%s/.curseslight-mods.json", s->dir);
 }
 
 /* Nom sans le suffixe .disabled (clé du cache : le renommage garde la date). */
@@ -257,8 +257,11 @@ int mods_scan(const Server *s, int online, ModInfo **out, int *n, char *err, siz
 	}
 	closedir(d);
 
-	char cp[PATH_MAX];
+	char cp[PATH_MAX], oldcp[PATH_MAX];
 	cache_path(s, cp, sizeof(cp));
+	snprintf(oldcp, sizeof(oldcp), "%s/.mcsm-mods.json", s->dir);
+	if (!file_exists(cp) && file_exists(oldcp))
+		rename(oldcp, cp); /* migration depuis mcsm */
 	char *cdata = read_file(cp, NULL);
 	cJSON *cache = cdata ? cJSON_Parse(cdata) : NULL;
 	free(cdata);

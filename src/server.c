@@ -1,5 +1,5 @@
-/* mcsm - Minecraft Server Manager
- * server.c : configuration d'un serveur Minecraft géré par mcsm.
+/* curseslight - gestionnaire de serveurs Minecraft
+ * server.c : configuration d'un serveur Minecraft géré par curseslight.
  */
 #define _GNU_SOURCE
 #include "server.h"
@@ -31,6 +31,12 @@ void server_defaults(Server *s, const char *name)
 
 static void conf_path(const char *name, char *out, size_t len)
 {
+	snprintf(out, len, "%s/%s/curseslight.conf", g_paths.servers, name);
+}
+
+/* Ancien nom du fichier de configuration (mcsm) */
+static void legacy_conf_path(const char *name, char *out, size_t len)
+{
 	snprintf(out, len, "%s/%s/mcsm.conf", g_paths.servers, name);
 }
 
@@ -38,6 +44,9 @@ int server_exists(const char *name)
 {
 	char p[PATH_MAX];
 	conf_path(name, p, sizeof(p));
+	if (file_exists(p))
+		return 1;
+	legacy_conf_path(name, p, sizeof(p));
 	return file_exists(p);
 }
 
@@ -45,8 +54,11 @@ int server_load(const char *name, Server *s)
 {
 	if (!valid_name(name))
 		return -1;
-	char p[PATH_MAX];
+	char p[PATH_MAX], old[PATH_MAX];
 	conf_path(name, p, sizeof(p));
+	legacy_conf_path(name, old, sizeof(old));
+	if (!file_exists(p) && file_exists(old))
+		rename(old, p); /* migration depuis mcsm */
 	KV kv;
 	kv_init(&kv);
 	if (kv_load(&kv, p) < 0)
@@ -81,7 +93,7 @@ int server_save(const Server *s)
 	KV kv;
 	kv_init(&kv);
 	if (kv_load(&kv, p) < 0)
-		kv_set(&kv, NULL, "# Configuration mcsm de ce serveur (modifiable depuis l'interface)");
+		kv_set(&kv, NULL, "# Configuration curseslight de ce serveur (modifiable depuis l'interface)");
 	kv_set(&kv, "type", s->type);
 	kv_set(&kv, "mc_version", s->mc_version);
 	kv_set(&kv, "loader_version", s->loader_version);
@@ -164,7 +176,7 @@ int server_accept_eula(const Server *s)
 {
 	char p[PATH_MAX];
 	snprintf(p, sizeof(p), "%s/eula.txt", s->dir);
-	const char *txt = "# Accepted through mcsm by the server owner (https://aka.ms/MinecraftEULA)\neula=true\n";
+	const char *txt = "# Accepted through curseslight by the server owner (https://aka.ms/MinecraftEULA)\neula=true\n";
 	return write_file(p, txt, strlen(txt), 0644);
 }
 
@@ -175,7 +187,7 @@ int server_sync_properties(const Server *s)
 	KV kv;
 	kv_init(&kv);
 	if (kv_load(&kv, p) < 0) {
-		kv_set(&kv, NULL, "#Minecraft server properties (created by mcsm)");
+		kv_set(&kv, NULL, "#Minecraft server properties (created by curseslight)");
 		kv_set(&kv, "motd", s->name);
 	}
 	kv_set_int(&kv, "server-port", s->port);
@@ -226,13 +238,13 @@ int server_write_start_script(const Server *s)
 	}
 	int n = snprintf(buf, sizeof(buf),
 			 "#!/bin/sh\n"
-			 "# Généré par mcsm à chaque démarrage : ne pas modifier,\n"
-			 "# changez plutôt les paramètres du serveur dans mcsm.\n"
+			 "# Généré par curseslight à chaque démarrage : ne pas modifier,\n"
+			 "# changez plutôt les paramètres du serveur dans curseslight.\n"
 			 "cd \"$(dirname \"$0\")\" || exit 1\n"
 			 "exec %s -Xms%dM -Xmx%dM %s %s nogui\n",
 			 java, xms, s->memory_mb, s->jvm_args, launch);
 	char p[PATH_MAX];
-	snprintf(p, sizeof(p), "%s/mcsm-start.sh", s->dir);
+	snprintf(p, sizeof(p), "%s/curseslight-start.sh", s->dir);
 	return write_file(p, buf, (size_t)n, 0755);
 }
 

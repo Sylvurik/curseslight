@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * download.h : téléchargements HTTP(S) avec libcurl.
  */
-#ifndef MCSM_DOWNLOAD_H
-#define MCSM_DOWNLOAD_H
+#ifndef CSL_DOWNLOAD_H
+#define CSL_DOWNLOAD_H
 
 #include <stddef.h>
 

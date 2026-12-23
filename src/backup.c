@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * backup.c : sauvegarde et restauration des mondes.
  */
 #define _GNU_SOURCE
@@ -40,13 +40,13 @@ static int create(const Server *s, const char *tag, int rotate, char *out_path, 
 	}
 
 	/* Éléments à inclure (seulement ceux qui existent). */
-	char cand[16][300];
+	char cand[20][300];
 	int nc = 0;
 	snprintf(cand[nc++], 300, "%s", level);
 	snprintf(cand[nc++], 300, "%s_nether", level);
 	snprintf(cand[nc++], 300, "%s_the_end", level);
 	const char *files[] = {"server.properties", "ops.json", "whitelist.json", "banned-players.json",
-			       "banned-ips.json", "eula.txt", "mcsm.conf", "mods", "config", "defaultconfigs"};
+			       "banned-ips.json", "eula.txt", "curseslight.conf", "mcsm.conf", "mods", "config", "defaultconfigs"};
 	for (size_t i = 0; i < ARRAY_LEN(files); i++)
 		snprintf(cand[nc++], 300, "%s", files[i]);
 	const char *argv[32];
@@ -236,7 +236,10 @@ int backup_restore(const Server *s, const char *path, char *err, size_t errlen)
 		return -1;
 	}
 	free(out);
-	/* L'archive peut contenir un ancien mcsm.conf : on garde la config actuelle,
+	/* Archive faite avant le renommage : son mcsm.conf est inutile. */
+	snprintf(p, sizeof(p), "%s/mcsm.conf", s->dir);
+	unlink(p);
+	/* L'archive peut contenir un ancien curseslight.conf : on garde la config actuelle,
 	 * mais on recale server.properties sur les ports/RCON actuels. */
 	server_save(s);
 	server_sync_properties(s);

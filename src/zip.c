@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * zip.c : lecture et écriture d'archives zip avec zlib.
  */
 #define _GNU_SOURCE

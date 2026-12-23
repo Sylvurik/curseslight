@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * mods.h : mods d'un serveur (dossier mods/), installation depuis Modrinth.
  */
-#ifndef MCSM_MODS_H
-#define MCSM_MODS_H
+#ifndef CSL_MODS_H
+#define CSL_MODS_H
 
 #include "download.h"
 #include "modrinth.h"
@@ -34,7 +34,7 @@ const char *server_loader(const Server *s);
 void mods_dir(const Server *s, char *out, size_t len);
 
 /* Liste les mods. online : identifie les nouveaux fichiers sur Modrinth
- * (résultat mis en cache dans .mcsm-mods.json). Trié par nom affiché. */
+ * (résultat mis en cache dans .curseslight-mods.json). Trié par nom affiché. */
 int mods_scan(const Server *s, int online, ModInfo **out, int *n, char *err, size_t errlen);
 const char *mod_name(const ModInfo *m);
 const char *mod_version(const ModInfo *m);

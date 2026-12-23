@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * modpack.c : import de modpacks (.mrpack, server packs .zip) et export d'un
  *             modpack client (.mrpack) pour les joueurs.
  *
@@ -402,7 +402,7 @@ int modpack_export(const Server *s, char *out_path, size_t outlen, int *nref, in
 	cJSON_AddStringToObject(root, "game", "minecraft");
 	cJSON_AddStringToObject(root, "versionId", ts);
 	char title[160];
-	snprintf(title, sizeof(title), "%s (mcsm)", s->name);
+	snprintf(title, sizeof(title), "%s (curseslight)", s->name);
 	cJSON_AddStringToObject(root, "name", title);
 	cJSON_AddStringToObject(root, "summary", _(M_PACK_SUMMARY));
 	cJSON *files = cJSON_AddArrayToObject(root, "files");

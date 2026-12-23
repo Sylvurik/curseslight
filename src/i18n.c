@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * i18n.c : traductions (français / anglais).
  */
 #include "i18n.h"

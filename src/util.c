@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * util.c : petites fonctions utilitaires.
  */
 #define _GNU_SOURCE
@@ -529,7 +529,7 @@ const char *self_exe(void)
 	if (!path[0]) {
 		ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
 		if (n < 0)
-			sstrcpy(path, sizeof(path), "mcsm");
+			sstrcpy(path, sizeof(path), "curseslight");
 		else
 			path[n] = '\0';
 	}

@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * players.h : joueurs connectés, whitelist, opérateurs, bannis.
  */
-#ifndef MCSM_PLAYERS_H
-#define MCSM_PLAYERS_H
+#ifndef CSL_PLAYERS_H
+#define CSL_PLAYERS_H
 
 #include "server.h"
 

@@ -1,4 +1,4 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * modrinth.c : client de l'API Modrinth.
  */
 #define _GNU_SOURCE

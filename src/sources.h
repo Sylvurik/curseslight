@@ -1,8 +1,8 @@
-/* mcsm - Minecraft Server Manager
+/* curseslight - gestionnaire de serveurs Minecraft
  * sources.h : versions et téléchargement des serveurs Vanilla (Mojang) et Forge.
  */
-#ifndef MCSM_SOURCES_H
-#define MCSM_SOURCES_H
+#ifndef CSL_SOURCES_H
+#define CSL_SOURCES_H
 
 #include "download.h"
 
