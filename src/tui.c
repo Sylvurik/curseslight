@@ -2512,8 +2512,8 @@ static void draw_dashboard(int sel, int *top)
 		{" \\___|\\___/|_|_\\|___/___|___/", "____|___\\___|_||_| |_|"},
 	};
 	int oy = 0;
-	if (LINES >= 30 && COLS >= 60) {
-		oy = 4;
+	if (LINES >= 31 && COLS >= 60) {
+		oy = 5; /* 4 lignes de logo + 1 ligne vide */
 		for (int i = 0; i < 4; i++) {
 			ui_text(i, 1, 29, COLOR_PAIR(CP_MAGENTA) | A_BOLD, banner[i][0], 0);
 			ui_text(i, 30, 24, A_WARN, banner[i][1], 0);
